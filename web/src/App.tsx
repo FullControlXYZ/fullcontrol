@@ -80,6 +80,10 @@ export default function App() {
     colorByHeight: true,
     showGrid: true,
     showBox: true,
+    showSections: true,
+    showSilhouette: false,
+    showAxes: false,
+    autoRotate: false,
   });
 
   useEffect(() => {

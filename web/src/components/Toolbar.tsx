@@ -12,6 +12,10 @@ const TOGGLE_LABELS: Array<{ key: keyof ViewportToggles; label: string }> = [
   { key: "colorByHeight", label: "Color by height" },
   { key: "showGrid", label: "Grid" },
   { key: "showBox", label: "Bounding box" },
+  { key: "showSections", label: "Sections" },
+  { key: "showSilhouette", label: "Silhouette" },
+  { key: "showAxes", label: "Axes" },
+  { key: "autoRotate", label: "Spin" },
 ];
 
 export default function Toolbar({ toggles, onToggle, onReset, loading }: ToolbarProps) {
