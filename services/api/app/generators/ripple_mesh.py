@@ -21,7 +21,16 @@ from __future__ import annotations
 
 import math
 
-from app.generators.common import append_point, check_point_budget, extrusion_on, preamble, silhouette_radius_fn
+from app.generators.common import (
+    DRAFT_MAX_POINTS,
+    append_point,
+    check_point_budget,
+    draft_segments_per_turn,
+    extrusion_on,
+    preamble,
+    resolve_resolution,
+    silhouette_radius_fn,
+)
 from app.schemas.project import Project
 
 
@@ -48,7 +57,7 @@ class RippleMeshGenerator:
             )
         return errors
 
-    def generate(self, project: Project) -> list:
+    def generate(self, project: Project, resolution: str = "full") -> list:
         errors = self.validate(project)
         if errors:
             raise ValueError(f"invalid project for {self.id}: {errors}")
@@ -57,12 +66,16 @@ class RippleMeshGenerator:
         path = project.path
         pattern = project.pattern
 
+        resolution = resolve_resolution(resolution)
+
         # Sampling: at least segments_per_turn, and enough resolution that each
         # ripple is drawn with segments_per_ripple segments.
         segments_per_turn = max(
             path.segments_per_turn,
             pattern.ripples_per_turn * path.segments_per_ripple,
         )
+        if resolution == "draft":
+            segments_per_turn = draft_segments_per_turn(project, segments_per_turn, DRAFT_MAX_POINTS)
         check_point_budget(project, segments_per_turn)
 
         radius_at = silhouette_radius_fn(project)

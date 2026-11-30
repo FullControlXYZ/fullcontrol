@@ -11,6 +11,8 @@ import math
 
 import numpy as np
 
+from app.generators.morph_mesh import shape_to_plain_dict
+from app.geometry.morph import shape_radial_fn
 from app.schemas.project import Project
 
 #: Above this point count, interactive use gets slow; suggest sampling down.
@@ -33,7 +35,9 @@ def validate_project(project: Project) -> tuple[list[str], list[str]]:
     if fractions and fractions[-1] != 1.0:
         warnings.append("last profile point is not at heightFraction 1.0; radius is clamped above it")
 
-    if project.pattern.ripples_per_turn == 0 or project.pattern.amplitude_mm == 0.0:
+    if project.generator.id != "morph-mesh" and (
+        project.pattern.ripples_per_turn == 0 or project.pattern.amplitude_mm == 0.0
+    ):
         warnings.append(
             "pattern produces no ripples (ripples_per_turn=0 or amplitude_mm=0); "
             "the result is a smooth spiral with no mesh openings"
@@ -119,6 +123,10 @@ def post_checks(project: Project, paths: list[dict], stats: dict) -> dict:
             "width) is large; turn-to-turn contact may be weak — verify with a test print"
         )
 
+    # --- Morph-mesh specific heuristics (not printability verdicts) ---
+    if project.generator.id == "morph-mesh" and project.morph_shape is not None:
+        _morph_mesh_warnings(project, warnings)
+
     if project.pattern.ripples_per_turn > 0 and project.pattern.amplitude_mm > 0:
         n = project.pattern.ripples_per_turn
         circ_pitch = 2.0 * math.pi * radius_fn_min / n
@@ -148,3 +156,48 @@ def _min_silhouette_radius(project: Project) -> float:
     fractions = sorted(p.height_fraction for p in shape.profile)
     by_fraction = {p.height_fraction: p.radius_mm for p in shape.profile}
     return min(by_fraction[f] for f in fractions)
+
+
+def _morph_mesh_warnings(project: Project, warnings: list[str]) -> None:
+    """Amber heuristics for morph-mesh designs. These are prompts for physical
+    testing, never verdicts on printability."""
+    ms = project.morph_shape
+    width = project.extrusion.width_mm
+    height = project.extrusion.height_mm
+
+    # Twisted-feature overhang: worst-case radius over the design vs the
+    # silhouette maximum radius (+ radial wobble amplitude).
+    max_shape_r = 0.0
+    for kf in ms.keyframes:
+        radial_fn = shape_radial_fn(shape_to_plain_dict(kf.shape))
+        for i in range(256):
+            theta = 2.0 * math.pi * i / 256
+            max_shape_r = max(max_shape_r, radial_fn(theta))
+    profile_max_r = max(p.radius_mm for p in project.shape.profile)
+    overhang_mm = profile_max_r * max(0.0, max_shape_r - 1.0)
+    if overhang_mm > width:
+        warnings.append(
+            f"morphed/twisted features may overhang the silhouette "
+            f"(worst case ~{overhang_mm:.2f} mm beyond the silhouette radius "
+            f"{profile_max_r:.1f} mm vs line width {width:.2f} mm); verify with a test print"
+        )
+
+    # Radial wobble vs nozzle width.
+    if ms.radial_wobble is not None and ms.radial_wobble.amplitude_mm > width:
+        warnings.append(
+            f"radial wobble amplitude ({ms.radial_wobble.amplitude_mm:.2f} mm) is large vs "
+            f"the line width ({width:.2f} mm); strands may not connect evenly — verify with a test print"
+        )
+
+    # Z wobble: honest, always-amber until physically test-printed.
+    if ms.z_wobble is not None:
+        amp = ms.z_wobble.amplitude_mm
+        warnings.append(
+            f"z wobble is a proposed model, not a print-validated recipe; test print first "
+            f"(amplitude {amp:.2f} mm vs layer height {height:.2f} mm)"
+        )
+        if amp > height:
+            warnings.append(
+                f"z-wobble amplitude ({amp:.2f} mm) exceeds the layer height ({height:.2f} mm); "
+                "z oscillation exceeds layer thickness — not recommended without a test print"
+            )

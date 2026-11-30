@@ -8,6 +8,7 @@ from typing import Protocol
 
 from app.schemas.project import Project
 
+from .morph_mesh import MorphMeshGenerator
 from .ripple_mesh import RippleMeshGenerator
 from .smooth_spiral import SmoothSpiralGenerator
 
@@ -18,11 +19,11 @@ class Generator(Protocol):
 
     def validate(self, project: Project) -> list[str]: ...
 
-    def generate(self, project: Project) -> list: ...
+    def generate(self, project: Project, resolution: str = "full") -> list: ...
 
 
 _REGISTRY: dict[str, Generator] = {
-    gen.id: gen for gen in (SmoothSpiralGenerator(), RippleMeshGenerator())
+    gen.id: gen for gen in (SmoothSpiralGenerator(), RippleMeshGenerator(), MorphMeshGenerator())
 }
 
 

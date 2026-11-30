@@ -3,12 +3,12 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Mesh Studio — parametric continuous-mesh toolpath editor with a 3D preview",
+  "description": "Mesh Studio \u2014 parametric continuous-mesh toolpath editor with a 3D preview",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "node --test src/lib/*.test.ts"
+    "test": "node --test src/lib/*.test.ts src/lib/geometry/*.test.ts"
   },
   "dependencies": {
     "react": "^18.3.1",

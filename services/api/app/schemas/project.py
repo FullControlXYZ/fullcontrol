@@ -1,15 +1,21 @@
-"""Pydantic schemas for the versioned Mesh Studio project document (schema v1).
+"""Pydantic schemas for the versioned Mesh Studio project document (schema v2).
 
 The JSON representation uses camelCase field names (via alias generator) and
 rejects unknown fields (`extra="forbid"`) so typos in saved projects surface
 as validation errors instead of being silently ignored.
+
+Schema v2 adds the `morphShape` block for the morph-mesh generator. v1
+documents remain valid (schemaVersion 1) and validate unchanged — the new
+block is optional and only consumed by the morph-mesh generator.
 
 Project files are data only. Nothing in here is ever executed.
 """
 
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict, Field
+from typing import Annotated, Literal, Union
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from pydantic.alias_generators import to_camel
 
 
@@ -75,10 +81,109 @@ class ExtrusionParams(CamelModel):
     travel_speed_mm_s: float = Field(default=120.0, gt=0.0, le=1000.0)
 
 
+# --- Morph-mesh block (schema v2) -------------------------------------------
+
+
+class SuperformulaShape(CamelModel):
+    """Gielis superformula: m lobes, a/b x/y radii, n1/n2/n3 exponents.
+
+    m=4, a=b=1, n1=n2=n3=2 -> circle. m=5, a=b=1, n1=n2=n3=1 -> five-lobed star.
+    """
+
+    kind: Literal["superformula"]
+    m: float = Field(default=5.0, gt=0.0, le=64.0)
+    a: float = Field(default=1.0, gt=0.0, le=500.0)
+    b: float = Field(default=1.0, gt=0.0, le=500.0)
+    n1: float = Field(default=2.0, gt=0.0, le=100.0)
+    n2: float = Field(default=2.0, gt=0.0, le=100.0)
+    n3: float = Field(default=2.0, gt=0.0, le=100.0)
+
+
+class FourierHarmonic(CamelModel):
+    """One harmonic of a fourier shape: A_k * sin(k*theta + phi_k)."""
+
+    k: int = Field(ge=1, le=200)
+    amplitude_mm: float = Field(ge=-100.0, le=100.0)
+    phase_deg: float = Field(default=0.0, ge=-360.0, le=360.0)
+
+
+class FourierShape(CamelModel):
+    """r(theta) = base_radius_mm + sum_k amplitude_mm_k * sin(k*theta + phase_k)."""
+
+    kind: Literal["fourier"]
+    base_radius_mm: float = Field(gt=0.0, le=500.0)
+    harmonics: list[FourierHarmonic] = Field(default_factory=list, max_length=64)
+
+
+class PolygonShape(CamelModel):
+    """Regular n-gon with circular-arc corner rounding.
+
+    Normalized so the mean radius over a full turn is 1.0; cornerRadiusMm is
+    the corner arc radius in those same shape units (mm at unit scale).
+    """
+
+    kind: Literal["polygon"]
+    sides: int = Field(ge=3, le=64)
+    corner_radius_mm: float = Field(default=0.0, ge=0.0, le=50.0)
+
+
+ShapeBlock = Annotated[
+    Union[SuperformulaShape, FourierShape, PolygonShape],
+    Field(discriminator="kind"),
+]
+
+EasingName = Literal["linear", "smoothstep", "ease_in", "ease_out", "hold"]
+
+
+class MorphKeyframe(CamelModel):
+    """One keyframe of the morph track. The easing stored here governs the
+    segment from this keyframe to the next."""
+
+    height_fraction: float = Field(ge=0.0, le=1.0)
+    rotation_deg: float = Field(default=0.0, ge=-3600.0, le=3600.0)
+    easing: EasingName = Field(default="smoothstep")
+    shape: ShapeBlock
+
+
+class TwistParams(CamelModel):
+    per_turn_deg: float = Field(default=0.0, ge=-720.0, le=720.0)
+
+
+class WobbleParams(CamelModel):
+    """Sinusoidal wobble, same formula for radial and z wobble:
+
+        delta = amplitudeMm * sin(lobes * theta + perTurnPhaseDeg * turns + phaseDeg)
+    """
+
+    amplitude_mm: float = Field(ge=0.0, le=100.0)
+    lobes: float = Field(ge=0.0, le=500.0)
+    phase_deg: float = Field(default=0.0, ge=-360.0, le=360.0)
+    per_turn_phase_deg: float = Field(default=0.0, ge=-360.0, le=360.0)
+
+
+class MorphShape(CamelModel):
+    """Morph-mesh definition: keyframes, twist, radial/z wobble."""
+
+    keyframes: list[MorphKeyframe] = Field(min_length=2, max_length=32)
+    twist: TwistParams = Field(default_factory=TwistParams)
+    radial_wobble: WobbleParams | None = None
+    z_wobble: WobbleParams | None = None
+
+    @model_validator(mode="after")
+    def validate_keyframe_track(self):
+        fracs = [kf.height_fraction for kf in self.keyframes]
+        if fracs[0] != 0.0 or fracs[-1] != 1.0:
+            raise ValueError("keyframes must start at heightFraction 0.0 and end at 1.0")
+        for i in range(1, len(fracs)):
+            if fracs[i] <= fracs[i - 1]:
+                raise ValueError("keyframe heightFraction values must be strictly increasing")
+        return self
+
+
 class Project(CamelModel):
     """The editable project document. This is the primary format."""
 
-    schema_version: int = Field(default=1, ge=1, le=1)
+    schema_version: int = Field(default=2, ge=1, le=2)
     name: str = Field(default="Untitled", max_length=200)
     generator: GeneratorRef
     shape: Shape
@@ -87,3 +192,4 @@ class Project(CamelModel):
     extrusion: ExtrusionParams
     printer_profile_id: str | None = None
     notes: str | None = Field(default=None, max_length=5000)
+    morph_shape: MorphShape | None = None

@@ -1,11 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Editor from "./components/Editor";
+import ErrorBoundary from "./components/ErrorBoundary";
 import PresetGallery from "./components/PresetGallery";
 import Viewer3D, { type ViewportToggles } from "./components/Viewer3D";
 import Toolbar from "./components/Toolbar";
 import StatsPanel from "./components/StatsPanel";
 import DiagnosticsPanel from "./components/DiagnosticsPanel";
 import { fetchGenerators, fetchPreset, fetchPresets, postExportGcode, postPreview } from "./api";
+import { projectToDesign } from "./lib/projectDesign";
+import { draftToPayload, disagreement as draftDisagreement, localDraft, statsFromDraft, type LocalDraft } from "./lib/localDraft";
 import type { GeneratorInfo, PreviewPayload, PresetSummary, Project } from "./types";
 
 const STORAGE_KEY = "mesh-studio:project:v1";
@@ -26,6 +29,7 @@ const DEFAULT_PROJECT: Project = {
   extrusion: { widthMm: 0.45, heightMm: 0.2, filamentDiameterMm: 1.75, printSpeedMmS: 40, travelSpeedMmS: 120 },
   printerProfileId: null,
   notes: null,
+  morphShape: null,
 };
 
 function loadInitialProject(): Project {
@@ -61,13 +65,16 @@ export default function App() {
   const [project, setProject] = useState<Project>(loadInitialProject);
   const [generators, setGenerators] = useState<GeneratorInfo[]>([]);
   const [presets, setPresets] = useState<PresetSummary[]>([]);
-  const [preview, setPreview] = useState<PreviewPayload | null>(null);
+  const [serverPreview, setServerPreview] = useState<PreviewPayload | null>(null);
+  const [draft, setDraft] = useState<LocalDraft | null>(null);
+  const [disagreementText, setDisagreementText] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
   const [presetBusy, setPresetBusy] = useState(false);
   const [resetNonce, setResetNonce] = useState(0);
+  const [scrubberU, setScrubberU] = useState(0.5);
   const [toggles, setToggles] = useState<ViewportToggles>({
     showTravel: true,
     colorByHeight: true,
@@ -80,8 +87,43 @@ export default function App() {
     fetchPresets().then(setPresets).catch(() => setPresets([]));
   }, []);
 
-  // Debounced preview, with stale-response cancellation: firing a new
-  // preview aborts the previous in-flight request.
+  // --- local draft: synchronous, cheap; the viewer renders this immediately ---
+  const draftDeps = useMemo(
+    () => ({
+      generatorId: project.generator.id,
+      shape: project.shape,
+      path: project.path,
+      morphShape: project.morphShape,
+    }),
+    [project.generator.id, project.shape, project.path, project.morphShape],
+  );
+
+  useEffect(() => {
+    setDraft(localDraft(project));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draftDeps]);
+
+  // Mirror the draft into a ref so the debounced server effect can compare
+  // against the same design the user just edited.
+  const draftRef = useRef<LocalDraft | null>(null);
+  useEffect(() => {
+    draftRef.current = draft;
+  }, [draft]);
+
+  // --- debounced server reconciliation: full resolution, ~300ms after the last edit ---
+  // Keyed on the geometry/extrusion-relevant fields so editing the name or
+  // notes does not fire a server request.
+  const serverDeps = useMemo(
+    () => ({
+      generatorId: project.generator.id,
+      shape: project.shape,
+      path: project.path,
+      extrusion: project.extrusion,
+      morphShape: project.morphShape,
+    }),
+    [project.generator.id, project.shape, project.path, project.extrusion, project.morphShape],
+  );
+
   useEffect(() => {
     const controller = new AbortController();
     let cancelled = false;
@@ -89,10 +131,17 @@ export default function App() {
       setLoading(true);
       try {
         const payload = await postPreview(project, controller.signal);
-        if (!cancelled) {
-          setPreview(payload);
-          setError(null);
+        if (cancelled) return;
+        setServerPreview(payload);
+        setDisagreementText(null);
+        const draft = draftRef.current;
+        if (draft) {
+          const disagreement = draftDisagreement(draft, payload);
+          if (disagreement) setDisagreementText(disagreement);
         }
+        // The server payload replaces the local draft.
+        setDraft(null);
+        setError(null);
       } catch (e) {
         if (cancelled) return;
         if (e instanceof DOMException && e.name === "AbortError") return;
@@ -100,13 +149,14 @@ export default function App() {
       } finally {
         if (!cancelled) setLoading(false);
       }
-    }, 400);
+    }, 300);
     return () => {
       cancelled = true;
       clearTimeout(timer);
       controller.abort();
     };
-  }, [project]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [serverDeps]);
 
   // Persist the project locally.
   useEffect(() => {
@@ -166,6 +216,13 @@ export default function App() {
     setToggles((t) => ({ ...t, [key]: !t[key] }));
   };
 
+  // --- derived viewer data ---
+  const design = useMemo(() => projectToDesign(project), [project.shape, project.path, project.morphShape, project.generator.id]);
+  const viewerPayload = useMemo(() => {
+    if (draft) return draftToPayload(draft, project);
+    return serverPreview;
+  }, [draft, serverPreview, project]);
+
   return (
     <div className="app">
       <aside className="sidebar">
@@ -182,18 +239,39 @@ export default function App() {
           onExportProject={exportProject}
           onImportProject={importProject}
           exporting={exporting}
+          scrubberU={scrubberU}
+          onScrubberChange={setScrubberU}
         />
       </aside>
 
       <main className="main">
         <div className="viewer-wrap">
-          <Viewer3D payload={preview} toggles={toggles} resetNonce={resetNonce} />
+          <ErrorBoundary
+            name="viewer"
+            fallback={
+              <div className="viewer-3d viewer-unavailable" role="status">
+                <div className="viewer-unavailable-inner">
+                  <p className="viewer-unavailable-title">3D viewer crashed</p>
+                  <p className="viewer-unavailable-detail">
+                    The viewport failed to render. The editor, stats and diagnostics are still available.
+                  </p>
+                </div>
+              </div>
+            }
+          >
+            <Viewer3D payload={viewerPayload} toggles={toggles} resetNonce={resetNonce} design={design} scrubberU={scrubberU} />
+          </ErrorBoundary>
           <Toolbar
             toggles={toggles}
             onToggle={toggle}
             onReset={() => setResetNonce((n) => n + 1)}
             loading={loading}
           />
+          {draft && (
+            <div className="draft-badge" role="status">
+              Local draft · {draft.points.length.toLocaleString()} pts · server full-res coming up…
+            </div>
+          )}
           {error && (
             <div className="error-banner" role="alert">
               {error}
@@ -204,10 +282,29 @@ export default function App() {
               G-code export failed: {exportError}
             </div>
           )}
+          {disagreementText && (
+            <div className="error-banner disagreement-banner" role="alert">
+              ⚠ Local draft and server preview disagree: {disagreementText}. The server payload is shown — this indicates a geometry-core bug; do not trust the local draft.
+            </div>
+          )}
+          <div className="scrubber">
+            <label className="scrubber-label" htmlFor="scrubber-height">Section height u</label>
+            <input
+              id="scrubber-height"
+              type="range"
+              min={0}
+              max={1}
+              step={0.01}
+              value={scrubberU}
+              onChange={(e) => setScrubberU(Number(e.target.value))}
+              aria-label="Section height"
+            />
+            <span className="scrubber-value">{scrubberU.toFixed(2)}</span>
+          </div>
         </div>
         <div className="bottom-bar">
-          <StatsPanel stats={preview?.stats ?? null} />
-          <DiagnosticsPanel diagnostics={preview?.diagnostics ?? null} />
+          <StatsPanel stats={draft ? statsFromDraft(draft, project) : serverPreview?.stats ?? null} />
+          <DiagnosticsPanel diagnostics={serverPreview?.diagnostics ?? null} />
         </div>
       </main>
     </div>

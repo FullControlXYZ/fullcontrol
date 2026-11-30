@@ -9,7 +9,16 @@ from __future__ import annotations
 
 import math
 
-from app.generators.common import append_point, check_point_budget, extrusion_on, preamble, silhouette_radius_fn
+from app.generators.common import (
+    append_point,
+    check_point_budget,
+    draft_segments_per_turn,
+    extrusion_on,
+    preamble,
+    resolve_resolution,
+    silhouette_radius_fn,
+    DRAFT_MAX_POINTS,
+)
 from app.schemas.project import Project
 
 
@@ -23,7 +32,7 @@ class SmoothSpiralGenerator:
             errors.append("rise_per_turn_mm exceeds the total height; the spiral needs at least one turn")
         return errors
 
-    def generate(self, project: Project) -> list:
+    def generate(self, project: Project, resolution: str = "full") -> list:
         errors = self.validate(project)
         if errors:
             raise ValueError(f"invalid project for {self.id}: {errors}")
@@ -31,7 +40,10 @@ class SmoothSpiralGenerator:
         shape = project.shape
         path = project.path
 
+        resolution = resolve_resolution(resolution)
         segments_per_turn = path.segments_per_turn
+        if resolution == "draft":
+            segments_per_turn = draft_segments_per_turn(project, segments_per_turn, DRAFT_MAX_POINTS)
         check_point_budget(project, segments_per_turn)
 
         radius_at = silhouette_radius_fn(project)

@@ -11,6 +11,7 @@ from typing import Callable
 
 import fullcontrol as fc
 
+from app.geometry.pipeline import DRAFT_MAX_POINTS
 from app.schemas.project import Project
 
 #: Hard cap on generated points for one request. Protects the service from
@@ -94,3 +95,20 @@ def check_point_budget(project: Project, segments_per_turn: int) -> None:
             f"Requested design needs ~{n_points} points, exceeding the service cap of "
             f"{MAX_PREVIEW_POINTS}. Reduce height, increase rise_per_turn_mm, or reduce sampling."
         ])
+
+
+def resolve_resolution(resolution: str) -> str:
+    """Normalize the preview resolution; anything else falls back to full."""
+    return "draft" if resolution == "draft" else "full"
+
+
+def draft_segments_per_turn(project: Project, segments_per_turn: int, max_points: int) -> int:
+    """Draft resolution: reduce sampling so the design stays within max_points.
+
+    Same cap and same rule as the pure geometry core (app.geometry.pipeline)
+    and the TypeScript mirror — never increase the requested sampling.
+    """
+    total_turns = project.shape.height_mm / project.path.rise_per_turn_mm
+    if total_turns <= 0.0:
+        return segments_per_turn
+    return min(segments_per_turn, max(4, int((max_points - 1) / total_turns)))
