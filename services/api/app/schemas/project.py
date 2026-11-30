@@ -176,13 +176,41 @@ class TwistParams(CamelModel):
 class WobbleParams(CamelModel):
     """Sinusoidal wobble, same formula for radial and z wobble:
 
-        delta = amplitudeMm * sin(lobes * theta + perTurnPhaseDeg * turns + phaseDeg)
+        delta = amplitudeMm * envelope(u) * sin(lobes * theta + perTurnPhaseDeg * turns + phaseDeg)
+
+    The envelope scales the amplitude with height so oscillations fade in/out
+    instead of running uniformly top to bottom (constant | taperIn | taperOut |
+    bell | sine).
     """
 
     amplitude_mm: float = Field(ge=0.0, le=100.0)
     lobes: float = Field(ge=0.0, le=500.0)
     phase_deg: float = Field(default=0.0, ge=-360.0, le=360.0)
     per_turn_phase_deg: float = Field(default=0.0, ge=-360.0, le=360.0)
+    envelope: Literal["constant", "taperIn", "taperOut", "bell", "sine"] = "constant"
+
+
+class HeightModulation(CamelModel):
+    """Expression-based z displacement, ADDED to the base z.
+
+    Evaluated per point as dz_mm = f(theta, u, t, z) with theta the world path
+    angle (radians), u the height fraction (0..1), t the turn number and z the
+    base height in mm. Parsed once per generation; never eval'd. The simple
+    zWobble layer stays the fast knob — heightModulation is the power layer.
+    """
+
+    expression: str = Field(min_length=1, max_length=512)
+
+    @field_validator("expression")
+    @classmethod
+    def validate_expression_parses(cls, value):
+        from app.geometry.expr import Expr
+        from app.geometry.shapes import GeometryError
+        try:
+            Expr(value)
+        except GeometryError as exc:
+            raise ValueError(f"invalid heightModulation expression: {exc}") from exc
+        return value
 
 
 class MorphShape(CamelModel):
@@ -192,6 +220,7 @@ class MorphShape(CamelModel):
     twist: TwistParams = Field(default_factory=TwistParams)
     radial_wobble: WobbleParams | None = None
     z_wobble: WobbleParams | None = None
+    height_modulation: HeightModulation | None = None
 
     @model_validator(mode="after")
     def validate_keyframe_track(self):

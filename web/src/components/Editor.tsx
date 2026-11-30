@@ -13,6 +13,7 @@ const DEFAULT_MORPH_SHAPE: MorphShape = {
   twist: { perTurnDeg: 0 },
   radialWobble: null,
   zWobble: null,
+  heightModulation: null,
 };
 
 interface ProfileEditorProps {

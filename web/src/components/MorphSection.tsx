@@ -8,7 +8,7 @@
  */
 
 import { useMemo, useRef, useState } from "react";
-import type { EasingName, ExpressionShape, FourierShape, FourierHarmonic, MorphKeyframe, MorphShape, PolygonShape, ShapeBlock, SuperformulaShape, WobbleParams } from "../types";
+import type { EasingName, ExpressionShape, FourierShape, FourierHarmonic, HeightModulation, MorphKeyframe, MorphShape, PolygonShape, ShapeBlock, SuperformulaShape, WobbleEnvelope, WobbleParams } from "../types";
 import NumberField from "./NumberField";
 import ExpressionParamEditor from "./ExpressionParamEditor";
 
@@ -143,8 +143,20 @@ export default function MorphSection({ morphShape, onChange }: MorphSectionProps
   const toggleWobble = (which: "radialWobble" | "zWobble", enabled: boolean) => {
     onChange({
       ...morphShape,
-      [which]: enabled ? { amplitudeMm: 0.5, lobes: 6, phaseDeg: 0, perTurnPhaseDeg: 0 } : null,
+      [which]: enabled ? { amplitudeMm: 0.5, lobes: 6, phaseDeg: 0, perTurnPhaseDeg: 0, envelope: "constant" } : null,
     });
+  };
+
+  const toggleHeightModulation = (enabled: boolean) => {
+    onChange({
+      ...morphShape,
+      heightModulation: enabled ? { expression: "0.4*sin(4*theta)*sin(pi*u)" } : null,
+    });
+  };
+
+  const updateHeightModulation = (patch: Partial<HeightModulation>) => {
+    const current = morphShape.heightModulation ?? { expression: "" };
+    onChange({ ...morphShape, heightModulation: { ...current, ...patch } });
   };
 
   // --- timeline drag ---
@@ -357,6 +369,19 @@ export default function MorphSection({ morphShape, onChange }: MorphSectionProps
               <NumberField label="Phase" value={morphShape.radialWobble.phaseDeg} min={-360} max={360} step={1} unit="°" onChange={(v) => updateWobble("radialWobble", { phaseDeg: v })} />
               <NumberField label="Per-turn phase" value={morphShape.radialWobble.perTurnPhaseDeg} min={-360} max={360} step={1} unit="°" onChange={(v) => updateWobble("radialWobble", { perTurnPhaseDeg: v })} />
             </div>
+            <label className="field">
+              <span className="field-label">Envelope</span>
+              <select
+                value={morphShape.radialWobble.envelope ?? "constant"}
+                onChange={(e) => updateWobble("radialWobble", { envelope: e.target.value as WobbleEnvelope })}
+              >
+                <option value="constant">Constant (uniform)</option>
+                <option value="taperIn">Taper in (fade in from bottom)</option>
+                <option value="taperOut">Taper out (fade out toward top)</option>
+                <option value="bell">Bell (peaks mid-height)</option>
+                <option value="sine">Sine (peaks at 25% height)</option>
+              </select>
+            </label>
           </>
         )}
       </div>
@@ -377,6 +402,39 @@ export default function MorphSection({ morphShape, onChange }: MorphSectionProps
               <NumberField label="Phase" value={morphShape.zWobble.phaseDeg} min={-360} max={360} step={1} unit="°" onChange={(v) => updateWobble("zWobble", { phaseDeg: v })} />
               <NumberField label="Per-turn phase" value={morphShape.zWobble.perTurnPhaseDeg} min={-360} max={360} step={1} unit="°" onChange={(v) => updateWobble("zWobble", { perTurnPhaseDeg: v })} />
             </div>
+            <label className="field">
+              <span className="field-label">Envelope</span>
+              <select
+                value={morphShape.zWobble.envelope ?? "constant"}
+                onChange={(e) => updateWobble("zWobble", { envelope: e.target.value as WobbleEnvelope })}
+              >
+                <option value="constant">Constant (uniform)</option>
+                <option value="taperIn">Taper in (fade in from bottom)</option>
+                <option value="taperOut">Taper out (fade out toward top)</option>
+                <option value="bell">Bell (peaks mid-height)</option>
+                <option value="sine">Sine (peaks at 25% height)</option>
+              </select>
+            </label>
+          </>
+        )}
+      </div>
+
+      {/* --- height modulation --- */}
+      <div className="wobble-block">
+        <label className="wobble-toggle">
+          <input type="checkbox" checked={morphShape.heightModulation !== null} onChange={(e) => toggleHeightModulation(e.target.checked)} />
+          <span>Height modulation (expression)</span>
+        </label>
+        {morphShape.heightModulation && (
+          <>
+            <ExpressionParamEditor
+              value={morphShape.heightModulation.expression}
+              onChange={(v) => updateHeightModulation({ expression: v })}
+            />
+            <p className="expression-hint">
+              dz_mm = f(theta, u, t, z) added to the base z. Blocking when z leaves [0, heightMm];
+              amber warning when z is non-monotonic within a turn.
+            </p>
           </>
         )}
       </div>

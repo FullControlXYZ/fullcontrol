@@ -125,7 +125,7 @@ def post_checks(project: Project, paths: list[dict], stats: dict) -> dict:
 
     # --- Morph-mesh specific heuristics (not printability verdicts) ---
     if project.generator.id == "morph-mesh" and project.morph_shape is not None:
-        _morph_mesh_warnings(project, warnings)
+        _morph_mesh_warnings(project, paths, warnings)
 
     if project.pattern.ripples_per_turn > 0 and project.pattern.amplitude_mm > 0:
         n = project.pattern.ripples_per_turn
@@ -158,7 +158,7 @@ def _min_silhouette_radius(project: Project) -> float:
     return min(by_fraction[f] for f in fractions)
 
 
-def _morph_mesh_warnings(project: Project, warnings: list[str]) -> None:
+def _morph_mesh_warnings(project: Project, paths: list[dict], warnings: list[str]) -> None:
     """Amber heuristics for morph-mesh designs. These are prompts for physical
     testing, never verdicts on printability."""
     ms = project.morph_shape
@@ -189,6 +189,15 @@ def _morph_mesh_warnings(project: Project, warnings: list[str]) -> None:
             f"the line width ({width:.2f} mm); strands may not connect evenly — verify with a test print"
         )
 
+    # Height modulation: honest, always-amber until physically test-printed,
+    # plus a warning when dz makes z non-monotonic within a turn.
+    if ms.height_modulation is not None:
+        warnings.append(
+            f"height modulation ({ms.height_modulation.expression}) is a proposed model, "
+            "not a print-validated recipe; test print first"
+        )
+        _height_modulation_monotonicity_warnings(project, paths, warnings)
+
     # Z wobble: honest, always-amber until physically test-printed.
     if ms.z_wobble is not None:
         amp = ms.z_wobble.amplitude_mm
@@ -201,3 +210,30 @@ def _morph_mesh_warnings(project: Project, warnings: list[str]) -> None:
                 f"z-wobble amplitude ({amp:.2f} mm) exceeds the layer height ({height:.2f} mm); "
                 "z oscillation exceeds layer thickness — not recommended without a test print"
             )
+
+
+def _height_modulation_monotonicity_warnings(project: Project, paths: list[dict], warnings: list[str]) -> None:
+    """Amber warning when dz makes the extruding path dip within a turn.
+
+    A dip larger than 0.1 mm between consecutive points is treated as a
+    meaningful non-monotonic z (the design rises risePerTurnMm per turn);
+    smaller dips are float noise along the helix.
+    """
+    rise = project.path.rise_per_turn_mm
+    for path in paths:
+        if not path.get("extruderOn"):
+            continue
+        zs = path.get("z") or []
+        if len(zs) < 2:
+            continue
+        prev_z = zs[0]
+        for i in range(1, len(zs)):
+            z = zs[i]
+            if z < prev_z - 0.1:
+                turn = int(z / rise) if rise > 0 else 0
+                warnings.append(
+                    f"height modulation makes z non-monotonic within turn {turn} "
+                    f"(z dips {prev_z - z:.3f} mm); verify with a test print"
+                )
+                break
+            prev_z = z

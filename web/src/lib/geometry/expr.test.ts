@@ -9,14 +9,14 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
 import { Expr, parse } from "./expr.ts";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const FIXTURE_PATH = path.resolve(HERE, "../../../../tests/fixtures/golden/expression_shape.json");
+const FIXTURE_DIR = path.resolve(HERE, "../../../../tests/fixtures/golden");
 
 interface Sample {
   source: string;
@@ -27,22 +27,34 @@ interface Sample {
   expected: number;
 }
 
-const fixture = JSON.parse(readFileSync(FIXTURE_PATH, "utf8")) as { samples: Sample[] };
+interface Fixture {
+  id: string;
+  kind?: string;
+  samples: Sample[];
+}
+
+const expressionFixtures: Fixture[] = readdirSync(FIXTURE_DIR)
+  .filter((f) => f.endsWith(".json") && f !== "MANIFEST.json")
+  .sort()
+  .map((f) => JSON.parse(readFileSync(path.join(FIXTURE_DIR, f), "utf8")) as Fixture)
+  .filter((f) => f.kind === "expression");
 
 describe("expression engine golden vectors (TS mirror vs Python fixtures)", () => {
-  it("finds samples", () => {
-    assert.ok(fixture.samples.length > 0);
+  it("finds expression fixtures", () => {
+    assert.ok(expressionFixtures.length >= 1, "expected expression fixtures under tests/fixtures/golden/");
   });
 
-  for (const sample of fixture.samples) {
-    it(`${sample.source.slice(0, 60)} @ (theta=${sample.theta.toFixed(2)}, u=${sample.u})`, () => {
-      const expr = new Expr(sample.source);
-      const actual = expr.eval({ theta: sample.theta, u: sample.u, t: sample.t, z: sample.z });
-      assert.ok(
-        Math.abs(actual - sample.expected) <= 1e-6,
-        `expected ${sample.expected}, got ${actual}`,
-      );
-    });
+  for (const fixture of expressionFixtures) {
+    for (const sample of fixture.samples) {
+      it(`${fixture.id}: ${sample.source.slice(0, 60)} @ (theta=${sample.theta.toFixed(2)}, u=${sample.u})`, () => {
+        const expr = new Expr(sample.source);
+        const actual = expr.eval({ theta: sample.theta, u: sample.u, t: sample.t, z: sample.z });
+        assert.ok(
+          Math.abs(actual - sample.expected) <= 1e-6,
+          `expected ${sample.expected}, got ${actual}`,
+        );
+      });
+    }
   }
 });
 

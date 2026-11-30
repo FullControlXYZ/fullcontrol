@@ -31,8 +31,20 @@
    "kind": "pipeline"
   },
   {
+   "id": "height_modulation_vase",
+   "description": "Height modulation (expression-based dz) added to the base z, with a bell-envelope radial wobble",
+   "resolution": "full",
+   "kind": "pipeline"
+  },
+  {
    "id": "expression_shape",
    "description": "Expression engine: several expressions sampled over a theta/u/t/z grid",
+   "resolution": null,
+   "kind": "expression"
+  },
+  {
+   "id": "height_modulation",
+   "description": "Height modulation: dz expressions sampled over a theta/u/t/z grid",
    "resolution": null,
    "kind": "expression"
   }

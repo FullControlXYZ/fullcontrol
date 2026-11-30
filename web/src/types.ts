@@ -91,6 +91,15 @@ export interface WobbleParams {
   lobes: number;
   phaseDeg: number;
   perTurnPhaseDeg: number;
+  /** Envelope applied to the amplitude with height: constant (default) | taperIn | taperOut | bell | sine */
+  envelope?: WobbleEnvelope;
+}
+
+export type WobbleEnvelope = "constant" | "taperIn" | "taperOut" | "bell" | "sine";
+
+export interface HeightModulation {
+  /** Safe expression evaluated as dz_mm = f(theta, u, t, z) — ADDED to the base z. */
+  expression: string;
 }
 
 export interface MorphShape {
@@ -98,6 +107,7 @@ export interface MorphShape {
   twist: TwistParams;
   radialWobble: WobbleParams | null;
   zWobble: WobbleParams | null;
+  heightModulation: HeightModulation | null;
 }
 
 export interface Project {

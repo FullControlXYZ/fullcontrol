@@ -144,6 +144,14 @@ def _z_wobble():
     }
 
 
+HEIGHT_MODULATION_SAMPLE_EXPRESSIONS = [
+    "0.4*sin(4*theta)*sin(pi*u)",
+    "0.3*sin(theta + tau*t)",
+    "1.5*u*(u-1)",
+    "0.2*sin(2*pi*u)*u",
+    "0.5*(u-0.5)",
+]
+
 EXPRESSION_SAMPLE_EXPRESSIONS = [
     "2 + 0.5*sin(3*theta)",
     "8 + 3*sin(3*theta) + 1.5*cos(7*theta)",
@@ -217,15 +225,73 @@ def _expression_vase():
     }
 
 
+def _height_modulation():
+    """Height-modulation golden vector: several dz expressions sampled over a
+    theta/u/t/z grid (same format as expression_shape.json)."""
+    samples = []
+    for source in HEIGHT_MODULATION_SAMPLE_EXPRESSIONS:
+        expr = Expr(source)
+        for theta_i in range(24):
+            theta = 2.0 * math.pi * theta_i / 24
+            for u_i, u in enumerate((0.0, 0.25, 0.5, 0.75, 1.0)):
+                for z_i, z in enumerate((0.0, 6.0, 12.0)):
+                    t = 2.0 * u
+                    env = {"theta": theta, "u": u, "t": t, "z": z}
+                    samples.append({
+                        "source": source,
+                        "theta": theta,
+                        "u": u,
+                        "t": t,
+                        "z": z,
+                        "expected": expr.eval(env),
+                    })
+    return {
+        "id": "height_modulation",
+        "description": "Height modulation: dz expressions sampled over a theta/u/t/z grid",
+        "kind": "expression",
+        "samples": samples,
+    }
+
+
+def _height_modulation_vase():
+    return {
+        "id": "height_modulation_vase",
+        "description": "Height modulation (expression-based dz) added to the base z, with a bell-envelope radial wobble",
+        "resolution": "full",
+        "design": {
+            "heightMm": 12.0,
+            "profile": [
+                {"heightFraction": 0.0, "radiusMm": 8.0},
+                {"heightFraction": 1.0, "radiusMm": 8.0},
+            ],
+            "risePerTurnMm": 1.5,
+            "startAngleDeg": 0.0,
+            "segmentsPerTurn": 48,
+            "keyframes": [
+                {"heightFraction": 0.0, "rotationDeg": 0.0, "easing": "linear",
+                 "shape": {"kind": "superformula", "m": 4, "a": 1, "b": 1, "n1": 2, "n2": 2, "n3": 2}},
+                {"heightFraction": 1.0, "rotationDeg": 0.0, "easing": "linear",
+                 "shape": {"kind": "superformula", "m": 4, "a": 1, "b": 1, "n1": 2, "n2": 2, "n3": 2}},
+            ],
+            "twistPerTurnDeg": 4.0,
+            "radialWobble": {"amplitudeMm": 1.5, "lobes": 4, "phaseDeg": 15.0, "perTurnPhaseDeg": 10.0, "envelope": "bell"},
+            "zWobble": None,
+            "heightModulation": {"expression": "0.4*sin(4*theta)*sin(pi*u)"},
+        },
+    }
+
+
 FIXTURES = [
     _circle_to_star(),
     _polygon_to_blob_twist(),
     _wobble_vase(),
     _z_wobble(),
     _expression_vase(),
+    _height_modulation_vase(),
 ]
 EXPRESSION_FIXTURES = [
     _expression_shape(),
+    _height_modulation(),
 ]
 
 

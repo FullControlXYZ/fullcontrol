@@ -36,6 +36,7 @@ from app.geometry.wobble import radial_wobble_dr
 from app.schemas.project import (
     ExpressionShape,
     FourierShape,
+    HeightModulation,
     PolygonShape,
     Project,
     SuperformulaShape,
@@ -61,6 +62,14 @@ class MorphMeshGenerator:
                     validate_expression_shape({"kind": "expression", "expression": kf.shape.expression})
                 except GeometryError as exc:
                     errors.append(f"keyframe {i} ({kf.height_fraction:.2f}): {exc}")
+
+        # Height modulation: dz must keep z within [0, heightMm] (plus the
+        # z-wobble budget) — blocking, with the offending sample named.
+        if ms.height_modulation is not None:
+            try:
+                _check_height_modulation(project, ms)
+            except GeometryError as exc:
+                errors.append(str(exc))
 
         # Radius collapse (cheap pre-check): sample the section at several
         # heights and verify the radius never drives the path through the axis.
@@ -123,6 +132,7 @@ def _project_to_design(project: Project) -> Mapping:
         "twistPerTurnDeg": ms.twist.per_turn_deg,
         "radialWobble": _wobble_to_dict(ms.radial_wobble),
         "zWobble": _wobble_to_dict(ms.z_wobble),
+        "heightModulation": _height_modulation_to_dict(ms.height_modulation),
     }
 
 
@@ -164,7 +174,14 @@ def _wobble_to_dict(wobble) -> Mapping | None:
         "lobes": wobble.lobes,
         "phaseDeg": wobble.phase_deg,
         "perTurnPhaseDeg": wobble.per_turn_phase_deg,
+        "envelope": wobble.envelope,
     }
+
+
+def _height_modulation_to_dict(modulation) -> Mapping | None:
+    if modulation is None:
+        return None
+    return {"expression": modulation.expression}
 
 
 def _check_radius_collapse(project: Project, ms) -> None:
@@ -210,7 +227,7 @@ def _check_radius_collapse(project: Project, ms) -> None:
             r = R * radial_fn(phi)
             if ms.radial_wobble is not None:
                 w = ms.radial_wobble
-                r += radial_wobble_dr(w.amplitude_mm, w.lobes, w.per_turn_phase_deg, w.phase_deg, theta_world, t_turn)
+                r += radial_wobble_dr(w.amplitude_mm, w.lobes, w.per_turn_phase_deg, w.phase_deg, theta_world, t_turn, u=u, envelope=w.envelope)
             if r < min_radius:
                 min_radius = r
 
@@ -221,3 +238,39 @@ def _check_radius_collapse(project: Project, ms) -> None:
             f"silhouette + shape + wobble drive the path through the axis "
             f"(minimum radius {min_radius:.3f} mm)"
         )
+
+
+def _check_height_modulation(project: Project, ms) -> None:
+    """Blocking check: dz must keep z within [0, heightMm] (plus the z-wobble
+    budget). Sampled over a theta x u grid; the offending sample is named."""
+    from app.geometry.expr import Expr
+
+    height = project.shape.height_mm
+    wobble_budget = ms.z_wobble.amplitude_mm if ms.z_wobble is not None else 0.0
+    expr = Expr(ms.height_modulation.expression)
+    t_total = height / project.path.rise_per_turn_mm
+    for u_i in range(65):
+        u = u_i / 64.0
+        z_base = u * height
+        t_turn = u * t_total
+        for theta_i in range(64):
+            theta = 2.0 * math.pi * theta_i / 64.0
+            try:
+                dz = expr.eval({"theta": theta, "u": u, "t": t_turn, "z": z_base})
+            except GeometryError as exc:
+                raise GeometryError(
+                    f"height modulation: evaluation failed at u={u:.3f} theta={theta:.3f}: {exc}"
+                ) from exc
+            if not math.isfinite(dz):
+                raise GeometryError(f"height modulation: non-finite dz at u={u:.3f} theta={theta:.3f}")
+            z_out = z_base + dz
+            if z_out < -wobble_budget:
+                raise GeometryError(
+                    f"height modulation: dz ({dz:.3f} mm) pushes z below 0 at u={u:.3f} theta={theta:.3f} "
+                    f"(z={z_out:.3f} mm, budget {wobble_budget:.3f} mm)"
+                )
+            if z_out > height + wobble_budget:
+                raise GeometryError(
+                    f"height modulation: dz ({dz:.3f} mm) pushes z above heightMm ({height:.3f} mm) at "
+                    f"u={u:.3f} theta={theta:.3f} (z={z_out:.3f} mm, budget {wobble_budget:.3f} mm)"
+                )
