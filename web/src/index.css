@@ -495,3 +495,12 @@ body {
 .expression-help-list code { color: var(--accent); font-family: ui-monospace, monospace; white-space: nowrap; }
 .expression-help-note { font-size: 10px; line-height: 1.5; margin: 4px 0 0; }
 .expression-help-note code { color: var(--muted); font-family: ui-monospace, monospace; }
+
+/* --- section canvas draw mode --- */
+.draw-btn.active { border-color: var(--accent); color: var(--accent); }
+.section-canvas-svg.draw-mode { cursor: crosshair; touch-action: none; }
+.section-drawn { fill: rgba(34, 211, 238, 0.12); stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 3 2; }
+.section-fitted { fill: rgba(74, 222, 128, 0.10); stroke: #4ade80; stroke-width: 2; }
+.section-draw-dot { fill: var(--accent); stroke: #0d1424; stroke-width: 1; }
+.draw-panel { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.draw-panel .field-row { margin: 0; }

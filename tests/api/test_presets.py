@@ -65,7 +65,7 @@ def test_all_presets_serve_and_validate(client):
 
 
 def test_morph_mesh_presets_serve_and_validate(client):
-    for preset_id in ("circle_to_star", "polygon_to_blob_twist", "wobble_vase", "expression_star_vase"):
+    for preset_id in ("circle_to_star", "polygon_to_blob_twist", "wobble_vase", "expression_star_vase", "drawn_blob"):
         response = client.get(f"/api/presets/{preset_id}")
         assert response.status_code == 200
         data = response.json()
@@ -80,7 +80,7 @@ def test_morph_mesh_presets_serve_and_validate(client):
 def test_morph_mesh_presets_generate_preview(client):
     from app.service import build_preview
 
-    for preset_id in ("circle_to_star", "polygon_to_blob_twist", "wobble_vase", "expression_star_vase"):
+    for preset_id in ("circle_to_star", "polygon_to_blob_twist", "wobble_vase", "expression_star_vase", "drawn_blob"):
         data = client.get(f"/api/presets/{preset_id}").json()
         project = Project.model_validate(data)
         payload = build_preview(project)

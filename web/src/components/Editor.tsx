@@ -1,5 +1,5 @@
-import { useMemo } from "react";
-import type { GeneratorInfo, ProfilePoint, Project, MorphShape } from "../types";
+import { useMemo, useState } from "react";
+import type { GeneratorInfo, FourierShape, ProfilePoint, Project, MorphShape } from "../types";
 import NumberField from "./NumberField";
 import MorphSection from "./MorphSection";
 import SectionCanvas from "./SectionCanvas";
@@ -107,6 +107,19 @@ export default function Editor({
   scrubberU,
   onScrubberChange,
 }: EditorProps) {
+  const [selectedKeyframe, setSelectedKeyframe] = useState(0);
+  const [drawMode, setDrawMode] = useState(false);
+
+  const applyDrawnShape = (shape: FourierShape) => {
+    const ms = project.morphShape;
+    if (!ms) return;
+    const keyframes = [...ms.keyframes];
+    const sel = Math.min(Math.max(selectedKeyframe, 0), keyframes.length - 1);
+    keyframes[sel] = { ...keyframes[sel], shape };
+    onChange({ ...project, morphShape: { ...ms, keyframes } });
+    setDrawMode(false);
+  };
+
   const set = (patch: Partial<Project>) => onChange({ ...project, ...patch });
   const setShape = (patch: Partial<Project["shape"]>) => set({ shape: { ...project.shape, ...patch } });
   const setPattern = (patch: Partial<Project["pattern"]>) => set({ pattern: { ...project.pattern, ...patch } });
@@ -153,8 +166,20 @@ export default function Editor({
           <h2>Morph shape</h2>
           {project.morphShape ? (
             <>
-              <SectionCanvas design={morphDesign} u={scrubberU} onHeightChange={onScrubberChange} />
-              <MorphSection morphShape={project.morphShape} onChange={(ms) => set({ morphShape: ms })} />
+              <SectionCanvas
+                design={morphDesign}
+                u={scrubberU}
+                onHeightChange={onScrubberChange}
+                drawMode={drawMode}
+                onDrawModeChange={setDrawMode}
+                onApplyDraw={applyDrawnShape}
+              />
+              <MorphSection
+                morphShape={project.morphShape}
+                selected={selectedKeyframe}
+                onSelectChange={setSelectedKeyframe}
+                onChange={(ms) => set({ morphShape: ms })}
+              />
             </>
           ) : (
             <div className="morph-empty">

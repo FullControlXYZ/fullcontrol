@@ -7,13 +7,15 @@
  * middle keyframes are clamped between their neighbours.
  */
 
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef } from "react";
 import type { EasingName, ExpressionShape, FourierShape, FourierHarmonic, HeightModulation, MorphKeyframe, MorphShape, PolygonShape, ShapeBlock, SuperformulaShape, WobbleEnvelope, WobbleParams } from "../types";
 import NumberField from "./NumberField";
 import ExpressionParamEditor from "./ExpressionParamEditor";
 
 interface MorphSectionProps {
   morphShape: MorphShape;
+  selected: number;
+  onSelectChange: (index: number) => void;
   onChange: (morphShape: MorphShape) => void;
 }
 
@@ -38,8 +40,8 @@ function defaultShape(kind: ShapeBlock["kind"]): ShapeBlock {
   }
 }
 
-export default function MorphSection({ morphShape, onChange }: MorphSectionProps) {
-  const [selected, setSelected] = useState(0);
+export default function MorphSection({ morphShape, selected, onSelectChange, onChange }: MorphSectionProps) {
+  const setSelected = onSelectChange;
   const svgRef = useRef<SVGSVGElement>(null);
   const draggingRef = useRef(false);
 
