@@ -144,18 +144,31 @@ export default function MorphSection({ morphShape, selected, onSelectChange, onC
     onChange({ ...morphShape, [which]: { ...current, ...patch } });
   };
 
+  // Toggles preserve the user's previous settings — toggling off keeps them in
+  // a ref, re-enabling restores them instead of resetting to defaults.
+  const savedRadialWobble = useRef<WobbleParams | null>(null);
+  const savedZWobble = useRef<WobbleParams | null>(null);
+  const savedHeightModulation = useRef<HeightModulation | null>(null);
+  const savedThetaWarp = useRef<ThetaWarp | null>(null);
+  const savedTwistOscillation = useRef<TwistOscillation | null>(null);
+
   const toggleWobble = (which: "radialWobble" | "zWobble", enabled: boolean) => {
-    onChange({
-      ...morphShape,
-      [which]: enabled ? { amplitudeMm: 0.5, lobes: 6, phaseDeg: 0, perTurnPhaseDeg: 0, envelope: "constant" } : null,
-    });
+    const saved = which === "radialWobble" ? savedRadialWobble : savedZWobble;
+    if (enabled) {
+      onChange({ ...morphShape, [which]: saved.current ?? { amplitudeMm: 0.5, lobes: 6, phaseDeg: 0, perTurnPhaseDeg: 0, envelope: "constant" } });
+    } else {
+      saved.current = morphShape[which];
+      onChange({ ...morphShape, [which]: null });
+    }
   };
 
   const toggleHeightModulation = (enabled: boolean) => {
-    onChange({
-      ...morphShape,
-      heightModulation: enabled ? { expression: "0.4*sin(4*theta)*sin(pi*u)" } : null,
-    });
+    if (enabled) {
+      onChange({ ...morphShape, heightModulation: savedHeightModulation.current ?? { expression: "0.4*sin(4*theta)*sin(pi*u)" } });
+    } else {
+      savedHeightModulation.current = morphShape.heightModulation;
+      onChange({ ...morphShape, heightModulation: null });
+    }
   };
 
   const updateHeightModulation = (patch: Partial<HeightModulation>) => {
@@ -164,10 +177,12 @@ export default function MorphSection({ morphShape, selected, onSelectChange, onC
   };
 
   const toggleThetaWarp = (enabled: boolean) => {
-    onChange({
-      ...morphShape,
-      thetaWarp: enabled ? { expression: "0.5*sin(3*theta)" } : null,
-    });
+    if (enabled) {
+      onChange({ ...morphShape, thetaWarp: savedThetaWarp.current ?? { expression: "0.5*sin(3*theta)" } });
+    } else {
+      savedThetaWarp.current = morphShape.thetaWarp;
+      onChange({ ...morphShape, thetaWarp: null });
+    }
   };
 
   const updateThetaWarp = (patch: Partial<ThetaWarp>) => {
@@ -176,10 +191,12 @@ export default function MorphSection({ morphShape, selected, onSelectChange, onC
   };
 
   const toggleTwistOscillation = (enabled: boolean) => {
-    onChange({
-      ...morphShape,
-      twistOscillation: enabled ? { amplitudeDeg: 20, cycles: 2, phaseDeg: 0 } : null,
-    });
+    if (enabled) {
+      onChange({ ...morphShape, twistOscillation: savedTwistOscillation.current ?? { amplitudeDeg: 20, cycles: 2, phaseDeg: 0 } });
+    } else {
+      savedTwistOscillation.current = morphShape.twistOscillation;
+      onChange({ ...morphShape, twistOscillation: null });
+    }
   };
 
   const updateTwistOscillation = (patch: Partial<TwistOscillation>) => {
