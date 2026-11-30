@@ -20,7 +20,7 @@ from app.validation.diagnostics import compute_stats, post_checks, validate_proj
 _ALLOWED_EXPORT_PROFILES: set[str | None] = {None}
 
 
-def build_preview(project: Project) -> dict:
+def build_preview(project: Project, resolution: str = "full") -> dict:
     """Generate the preview payload, or an error-only payload if validation fails."""
     errors, warnings = validate_project(project)
     generator = _resolve_generator(project, errors)
@@ -28,7 +28,7 @@ def build_preview(project: Project) -> dict:
         return _empty_preview(errors, warnings)
 
     try:
-        steps = generator.generate(project)
+        steps = generator.generate(project, resolution=resolution)
     except GenerationError as exc:
         return _empty_preview(errors + exc.errors, warnings)
 

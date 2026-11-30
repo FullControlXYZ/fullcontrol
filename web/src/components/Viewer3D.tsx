@@ -1,9 +1,11 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { PreviewPayload } from "../types";
 import { decimatePath } from "../lib/decimate";
 import { rampColor } from "../lib/colors";
+import { sectionPoints } from "../lib/geometry/pipeline";
+import type { MorphDesign } from "../lib/geometry/pipeline";
 
 export interface ViewportToggles {
   showTravel: boolean;
@@ -16,6 +18,8 @@ interface Viewer3DProps {
   payload: PreviewPayload | null;
   toggles: ViewportToggles;
   resetNonce: number;
+  design?: MorphDesign | null;
+  scrubberU?: number;
 }
 
 /** Rendered points per path stay below this; decimation is stride-only. */
@@ -24,6 +28,8 @@ const RENDER_POINT_TARGET = 30000;
 const EXTRUDING_COLOR = new THREE.Color(0x22d3ee);
 const TRAVEL_COLOR = new THREE.Color(0x64748b);
 const BG_COLOR = 0x0b1220;
+const GHOST_COLOR = 0xfbbf24;
+const SECTION_COLOR = 0x22d3ee;
 
 function clearGroup(group: THREE.Group) {
   for (const child of [...group.children]) {
@@ -44,8 +50,9 @@ function disposeBox(helper: THREE.Box3Helper | null) {
   material?.dispose?.();
 }
 
-export default function Viewer3D({ payload, toggles, resetNonce }: Viewer3DProps) {
+export default function Viewer3D({ payload, toggles, resetNonce, design = null, scrubberU = 0.5 }: Viewer3DProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const [webglError, setWebglError] = useState<string | null>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
@@ -53,6 +60,7 @@ export default function Viewer3D({ payload, toggles, resetNonce }: Viewer3DProps
   const gridRef = useRef<THREE.GridHelper | null>(null);
   const boxRef = useRef<THREE.Box3Helper | null>(null);
   const pathsGroupRef = useRef<THREE.Group | null>(null);
+  const ringsGroupRef = useRef<THREE.Group | null>(null);
   const frameBoxRef = useRef<THREE.Box3 | null>(null);
   const prevSizeRef = useRef<THREE.Vector3 | null>(null);
 
@@ -61,7 +69,15 @@ export default function Viewer3D({ payload, toggles, resetNonce }: Viewer3DProps
     const container = containerRef.current;
     if (!container) return;
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true });
+    } catch (e) {
+      // WebGL unavailable (restricted/headless/VM): degrade gracefully — the
+      // editor and stats must still render.
+      setWebglError(e instanceof Error ? e.message : String(e));
+      return;
+    }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(container.clientWidth, container.clientHeight);
     container.appendChild(renderer.domElement);
@@ -96,6 +112,10 @@ export default function Viewer3D({ payload, toggles, resetNonce }: Viewer3DProps
     scene.add(pathsGroup);
     pathsGroupRef.current = pathsGroup;
 
+    const ringsGroup = new THREE.Group();
+    scene.add(ringsGroup);
+    ringsGroupRef.current = ringsGroup;
+
     const observer = new ResizeObserver(() => {
       const w = container.clientWidth;
       const h = container.clientHeight;
@@ -119,6 +139,7 @@ export default function Viewer3D({ payload, toggles, resetNonce }: Viewer3DProps
       observer.disconnect();
       controls.dispose();
       clearGroup(pathsGroup);
+      clearGroup(ringsGroup);
       disposeBox(boxRef.current);
       grid.geometry.dispose();
       (grid.material as THREE.Material).dispose();
@@ -132,6 +153,7 @@ export default function Viewer3D({ payload, toggles, resetNonce }: Viewer3DProps
       controlsRef.current = null;
       gridRef.current = null;
       pathsGroupRef.current = null;
+      ringsGroupRef.current = null;
       boxRef.current = null;
       frameBoxRef.current = null;
     };
@@ -232,6 +254,41 @@ export default function Viewer3D({ payload, toggles, resetNonce }: Viewer3DProps
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [payload]);
 
+  // --- ghost rings: section at every keyframe height + the current scrubber section ---
+  useEffect(() => {
+    const ringsGroup = ringsGroupRef.current;
+    if (!ringsGroup) return;
+
+    clearGroup(ringsGroup);
+    if (!design) return;
+
+    const ringPoints = (u: number, samples: number): THREE.Vector3[] | null => {
+      try {
+        const pts = sectionPoints(design, u, samples);
+        return pts.map(([x, y, z]) => new THREE.Vector3(x, z, y));
+      } catch {
+        return null;
+      }
+    };
+
+    // Ghost rings for each keyframe height.
+    for (const kf of design.keyframes) {
+      const pts = ringPoints(kf.heightFraction, 96);
+      if (!pts) continue;
+      const geometry = new THREE.BufferGeometry().setFromPoints(pts);
+      const material = new THREE.LineBasicMaterial({ color: GHOST_COLOR, transparent: true, opacity: 0.45 });
+      ringsGroup.add(new THREE.LineLoop(geometry, material));
+    }
+
+    // Current section at the scrubber height.
+    const section = ringPoints(scrubberU, 128);
+    if (section) {
+      const geometry = new THREE.BufferGeometry().setFromPoints(section);
+      const material = new THREE.LineBasicMaterial({ color: SECTION_COLOR, transparent: true, opacity: 0.95 });
+      ringsGroup.add(new THREE.LineLoop(geometry, material));
+    }
+  }, [design, scrubberU]);
+
   // --- toggles ---
   useEffect(() => {
     const pathsGroup = pathsGroupRef.current;
@@ -309,6 +366,20 @@ export default function Viewer3D({ payload, toggles, resetNonce }: Viewer3DProps
     if (ratio > 1.15 || ratio < 0.87) {
       fitCamera();
     }
+  }
+
+  if (webglError) {
+    return (
+      <div className="viewer-3d viewer-unavailable" aria-label="3D toolpath preview unavailable" role="status">
+        <div className="viewer-unavailable-inner">
+          <p className="viewer-unavailable-title">3D viewer unavailable</p>
+          <p className="viewer-unavailable-detail">
+            WebGL context could not be created ({webglError}). The editor, stats and
+            diagnostics are still available — the toolpath renders once WebGL is available.
+          </p>
+        </div>
+      </div>
+    );
   }
 
   return <div ref={containerRef} className="viewer-3d" aria-label="3D toolpath preview" />;

@@ -1,4 +1,4 @@
-/** Mirrors services/api/app/schemas/project.py (schema v1, camelCase). */
+/** Mirrors services/api/app/schemas/project.py (schema v2, camelCase). */
 
 export interface ProfilePoint {
   heightFraction: number;
@@ -37,6 +37,63 @@ export interface ExtrusionParams {
   travelSpeedMmS: number;
 }
 
+export type EasingName = "linear" | "smoothstep" | "ease_in" | "ease_out" | "hold";
+
+export interface SuperformulaShape {
+  kind: "superformula";
+  m: number;
+  a: number;
+  b: number;
+  n1: number;
+  n2: number;
+  n3: number;
+}
+
+export interface FourierHarmonic {
+  k: number;
+  amplitudeMm: number;
+  phaseDeg: number;
+}
+
+export interface FourierShape {
+  kind: "fourier";
+  baseRadiusMm: number;
+  harmonics: FourierHarmonic[];
+}
+
+export interface PolygonShape {
+  kind: "polygon";
+  sides: number;
+  cornerRadiusMm: number;
+}
+
+export type ShapeBlock = SuperformulaShape | FourierShape | PolygonShape;
+
+export interface MorphKeyframe {
+  heightFraction: number;
+  rotationDeg: number;
+  easing: EasingName;
+  shape: ShapeBlock;
+}
+
+export interface TwistParams {
+  perTurnDeg: number;
+}
+
+export interface WobbleParams {
+  amplitudeMm: number;
+  lobes: number;
+  phaseDeg: number;
+  perTurnPhaseDeg: number;
+}
+
+export interface MorphShape {
+  keyframes: MorphKeyframe[];
+  twist: TwistParams;
+  radialWobble: WobbleParams | null;
+  zWobble: WobbleParams | null;
+}
+
 export interface Project {
   schemaVersion: number;
   name: string;
@@ -47,6 +104,7 @@ export interface Project {
   extrusion: ExtrusionParams;
   printerProfileId: string | null;
   notes: string | null;
+  morphShape: MorphShape | null;
 }
 
 export interface PreviewPath {

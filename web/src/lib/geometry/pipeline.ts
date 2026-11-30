@@ -1,0 +1,277 @@
+/**
+ * Point generation (TypeScript mirror of services/api/app/geometry/pipeline.py).
+ *
+ * Pure function of the design document. No FullControl, no numpy, no I/O.
+ *
+ * Model (same structure as the ripple-mesh generator):
+ *   - turn coordinate t_turn in [0, total_turns], theta = 2*pi*t_turn + startAngle
+ *   - height fraction u = t_turn / total_turns, z = u * heightMm
+ *   - keyframe track at u gives the interpolated section (radial fn + rotationDeg)
+ *   - rotation_total_deg = keyframe rotation + twistPerTurnDeg * t_turn
+ *   - phi = theta - rotation_total_deg (section angle)
+ *   - r = R(z) * section_r(phi)  [silhouette scale envelope, linear interp]
+ *   - r += radial wobble (mm, world-space, function of theta and t_turn)
+ *   - z_out = z + z wobble (mm, world-space)
+ *
+ * `resolution="draft"` caps the point count at DRAFT_MAX_POINTS (the same cap
+ * the Python core uses); the viewer decimates further for rendering.
+ */
+
+import { KeyframeTrack, type KeyframeRecord } from "./morph.ts";
+import { GeometryError } from "./shapes.ts";
+import { continuousTwistDeg } from "./twist.ts";
+import { radialWobbleDr, zWobbleDz } from "./wobble.ts";
+
+export type Point3 = [number, number, number];
+
+export interface WobbleDesign {
+  amplitudeMm: number;
+  lobes: number;
+  phaseDeg?: number;
+  perTurnPhaseDeg?: number;
+}
+
+export interface ProfilePointDesign {
+  heightFraction: number;
+  radiusMm: number;
+}
+
+export interface MorphDesign {
+  heightMm: number;
+  profile: ProfilePointDesign[];
+  risePerTurnMm: number;
+  startAngleDeg?: number;
+  segmentsPerTurn?: number;
+  keyframes: KeyframeRecord[];
+  twistPerTurnDeg?: number;
+  radialWobble?: WobbleDesign | null;
+  zWobble?: WobbleDesign | null;
+}
+
+/** Draft-resolution cap on generated points (same cap as the Python core). */
+export const DRAFT_MAX_POINTS = 40_000;
+
+const VALID_EASING = new Set(["linear", "smoothstep", "ease_in", "ease_out", "hold"]);
+
+function requireFinite(value: unknown, name: string, context: string): number {
+  if (typeof value !== "number" || Number.isNaN(value) || !Number.isFinite(value)) {
+    throw new GeometryError(`${context}: ${name} must be a finite number, got ${String(value)}`);
+  }
+  return value;
+}
+
+function validateDesign(design: MorphDesign) {
+  if (!design || typeof design !== "object") throw new GeometryError("design must be a mapping");
+  const height = requireFinite(design.heightMm, "heightMm", "design");
+  if (height <= 0) throw new GeometryError(`design: heightMm must be > 0, got ${height}`);
+
+  const profileRaw = design.profile;
+  if (!Array.isArray(profileRaw) || profileRaw.length < 1) {
+    throw new GeometryError("design: profile must contain at least 1 point");
+  }
+  const profile: ProfilePointDesign[] = [];
+  for (let i = 0; i < profileRaw.length; i++) {
+    const p = profileRaw[i];
+    if (!p || typeof p !== "object") throw new GeometryError(`design: profile[${i}] must be a mapping`);
+    const frac = requireFinite(p.heightFraction, "heightFraction", `design.profile[${i}]`);
+    const radius = requireFinite(p.radiusMm, "radiusMm", `design.profile[${i}]`);
+    if (frac < 0.0 || frac > 1.0) throw new GeometryError(`design: profile[${i}].heightFraction must be in [0, 1], got ${frac}`);
+    if (radius <= 0.0) throw new GeometryError(`design: profile[${i}].radiusMm must be > 0, got ${radius}`);
+    profile.push({ heightFraction: frac, radiusMm: radius });
+  }
+  profile.sort((a, b) => a.heightFraction - b.heightFraction);
+  const fractions = profile.map((p) => p.heightFraction);
+  if (new Set(fractions).size !== fractions.length) {
+    throw new GeometryError("design: profile contains duplicate heightFraction values");
+  }
+
+  const rise = requireFinite(design.risePerTurnMm, "risePerTurnMm", "design");
+  if (rise <= 0) throw new GeometryError(`design: risePerTurnMm must be > 0, got ${rise}`);
+  const totalTurns = height / rise;
+  if (totalTurns < 1.0) {
+    throw new GeometryError(
+      `design: risePerTurnMm (${rise}) exceeds the total height (${height}); the spiral needs at least one turn`,
+    );
+  }
+
+  const startAngle = requireFinite(design.startAngleDeg ?? 0.0, "startAngleDeg", "design");
+
+  const segmentsPerTurn = design.segmentsPerTurn ?? 96;
+  if (!Number.isInteger(segmentsPerTurn)) throw new GeometryError(`design: segmentsPerTurn must be an int, got ${String(segmentsPerTurn)}`);
+  if (segmentsPerTurn < 4) throw new GeometryError(`design: segmentsPerTurn must be >= 4, got ${segmentsPerTurn}`);
+
+  const keyframesRaw = design.keyframes;
+  if (!Array.isArray(keyframesRaw) || keyframesRaw.length < 2) {
+    throw new GeometryError("design: keyframes must contain at least 2 keyframes");
+  }
+  const keyframes: KeyframeRecord[] = [];
+  for (let i = 0; i < keyframesRaw.length; i++) {
+    const kf = keyframesRaw[i];
+    if (!kf || typeof kf !== "object") throw new GeometryError(`design: keyframes[${i}] must be a mapping`);
+    const frac = requireFinite(kf.heightFraction, "heightFraction", `design.keyframes[${i}]`);
+    if (frac < 0.0 || frac > 1.0) throw new GeometryError(`design: keyframes[${i}].heightFraction must be in [0, 1], got ${frac}`);
+    const rotation = requireFinite(kf.rotationDeg ?? 0.0, "rotationDeg", `design.keyframes[${i}]`);
+    const easing = kf.easing ?? "smoothstep";
+    if (!VALID_EASING.has(easing)) {
+      throw new GeometryError(`design: keyframes[${i}].easing must be one of [linear, smoothstep, ease_in, ease_out, hold], got ${String(easing)}`);
+    }
+    if (!kf.shape || typeof kf.shape !== "object") throw new GeometryError(`design: keyframes[${i}].shape must be a mapping`);
+    keyframes.push({ heightFraction: frac, rotationDeg: rotation, easing, shape: kf.shape });
+  }
+  keyframes.sort((a, b) => a.heightFraction - b.heightFraction);
+  for (let i = 1; i < keyframes.length; i++) {
+    if (keyframes[i].heightFraction <= keyframes[i - 1].heightFraction) {
+      throw new GeometryError("design: keyframes must have strictly increasing heightFraction values");
+    }
+  }
+  if (keyframes[0].heightFraction !== 0.0 || keyframes[keyframes.length - 1].heightFraction !== 1.0) {
+    throw new GeometryError("design: keyframes must start at heightFraction 0.0 and end at 1.0");
+  }
+
+  const twistPerTurn = requireFinite(design.twistPerTurnDeg ?? 0.0, "twistPerTurnDeg", "design");
+
+  const radialWobble = validateWobble(design.radialWobble, "radialWobble");
+  const zWobble = validateWobble(design.zWobble, "zWobble");
+
+  return {
+    heightMm: height,
+    profile,
+    risePerTurnMm: rise,
+    totalTurns,
+    startAngleDeg: startAngle,
+    segmentsPerTurn,
+    keyframes,
+    twistPerTurnDeg: twistPerTurn,
+    radialWobble,
+    zWobble,
+  };
+}
+
+function validateWobble(value: WobbleDesign | null | undefined, name: string): WobbleDesign | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== "object") throw new GeometryError(`design: ${name} must be a mapping or null`);
+  const amplitude = requireFinite(value.amplitudeMm, "amplitudeMm", `design.${name}`);
+  if (amplitude < 0.0) throw new GeometryError(`design: ${name}.amplitudeMm must be >= 0, got ${amplitude}`);
+  const lobes = requireFinite(value.lobes, "lobes", `design.${name}`);
+  if (lobes < 0.0) throw new GeometryError(`design: ${name}.lobes must be >= 0, got ${lobes}`);
+  const phase = requireFinite(value.phaseDeg ?? 0.0, "phaseDeg", `design.${name}`);
+  const perTurn = requireFinite(value.perTurnPhaseDeg ?? 0.0, "perTurnPhaseDeg", `design.${name}`);
+  return { amplitudeMm: amplitude, lobes, phaseDeg: phase, perTurnPhaseDeg: perTurn };
+}
+
+function silhouetteRadiusFn(profile: ProfilePointDesign[], heightMm: number) {
+  const fractions = profile.map((p) => p.heightFraction);
+  const radii = profile.map((p) => p.radiusMm);
+
+  return (zMm: number): number => {
+    const frac = Math.max(0.0, Math.min(1.0, zMm / heightMm));
+    if (frac <= fractions[0]) return radii[0];
+    if (frac >= fractions[fractions.length - 1]) return radii[radii.length - 1];
+    for (let i = 1; i < profile.length; i++) {
+      const f0 = fractions[i - 1];
+      const f1 = fractions[i];
+      if (frac <= f1) {
+        const span = f1 - f0;
+        const w = span === 0 ? 0.0 : (frac - f0) / span;
+        return radii[i - 1] + w * (radii[i] - radii[i - 1]);
+      }
+    }
+    return radii[radii.length - 1];
+  };
+}
+
+/** Generate the continuous toolpath point cloud for a morph-mesh design. */
+export function generatePoints(design: MorphDesign, resolution: "full" | "draft" = "full"): Point3[] {
+  if (resolution !== "full" && resolution !== "draft") {
+    throw new GeometryError(`resolution must be 'full' or 'draft', got ${String(resolution)}`);
+  }
+  const d = validateDesign(design);
+
+  let segmentsPerTurn = d.segmentsPerTurn;
+  if (resolution === "draft") {
+    // Draft cap: at most DRAFT_MAX_POINTS points — reduce sampling, never increase it.
+    segmentsPerTurn = Math.min(segmentsPerTurn, Math.max(4, Math.floor((DRAFT_MAX_POINTS - 1) / d.totalTurns)));
+  }
+
+  const nPoints = Math.ceil(d.totalTurns * segmentsPerTurn) + 1;
+  const radiusAt = silhouetteRadiusFn(d.profile, d.heightMm);
+  const startAngleRad = (d.startAngleDeg * Math.PI) / 180.0;
+  const track = new KeyframeTrack(d.keyframes);
+
+  const points: Point3[] = [];
+  for (let i = 0; i < nPoints; i++) {
+    const tTurn = Math.min(i / segmentsPerTurn, d.totalTurns);
+    const u = tTurn / d.totalTurns;
+    const z = u * d.heightMm;
+    const theta = 2.0 * Math.PI * tTurn + startAngleRad;
+
+    const { radialFn, rotationDeg } = track.evaluate(u);
+    const rotationTotalDeg = rotationDeg + continuousTwistDeg(d.twistPerTurnDeg, tTurn);
+    const phi = theta - (rotationTotalDeg * Math.PI) / 180.0;
+
+    const rShape = radialFn(phi);
+    let r = radiusAt(z) * rShape;
+
+    if (d.radialWobble !== null) {
+      const w = d.radialWobble;
+      r += radialWobbleDr(w.amplitudeMm, w.lobes, w.perTurnPhaseDeg ?? 0.0, w.phaseDeg ?? 0.0, theta, tTurn);
+    }
+
+    let zOut = z;
+    if (d.zWobble !== null) {
+      const w = d.zWobble;
+      zOut = z + zWobbleDz(w.amplitudeMm, w.lobes, w.perTurnPhaseDeg ?? 0.0, w.phaseDeg ?? 0.0, theta, tTurn);
+    }
+
+    if (!Number.isFinite(r) || r <= 0.0) {
+      throw new GeometryError(`radius collapsed through the axis at turn ${tTurn.toFixed(4)} (u=${u.toFixed(4)}, theta=${theta.toFixed(4)})`);
+    }
+    if (!Number.isFinite(zOut)) {
+      throw new GeometryError(`non-finite z at turn ${tTurn.toFixed(4)}`);
+    }
+
+    points.push([r * Math.cos(theta), r * Math.sin(theta), zOut]);
+  }
+
+  return points;
+}
+
+/** The morphed cross-section at normalized height u (0..1). */
+export function sectionPoints(design: MorphDesign, u: number, samples: number = 128): Point3[] {
+  if (samples < 3) throw new Error("section_points: samples must be >= 3");
+  const d = validateDesign(design);
+  const clamped = Math.max(0.0, Math.min(1.0, u));
+
+  const tTurn = clamped * d.totalTurns;
+  const z = clamped * d.heightMm;
+  const startAngleRad = (d.startAngleDeg * Math.PI) / 180.0;
+  const radiusAt = silhouetteRadiusFn(d.profile, d.heightMm);
+  const R = radiusAt(z);
+
+  const track = new KeyframeTrack(d.keyframes);
+  const { radialFn, rotationDeg } = track.evaluate(clamped);
+  const rotationTotalDeg = rotationDeg + continuousTwistDeg(d.twistPerTurnDeg, tTurn);
+  const rotationTotalRad = (rotationTotalDeg * Math.PI) / 180.0;
+
+  const points: Point3[] = [];
+  for (let j = 0; j < samples; j++) {
+    const phi = (2.0 * Math.PI * j) / samples;
+    const thetaWorld = phi + rotationTotalRad + startAngleRad;
+    let r = R * radialFn(phi);
+    if (d.radialWobble !== null) {
+      const w = d.radialWobble;
+      r += radialWobbleDr(w.amplitudeMm, w.lobes, w.perTurnPhaseDeg ?? 0.0, w.phaseDeg ?? 0.0, thetaWorld, tTurn);
+    }
+    let zOut = z;
+    if (d.zWobble !== null) {
+      const w = d.zWobble;
+      zOut = z + zWobbleDz(w.amplitudeMm, w.lobes, w.perTurnPhaseDeg ?? 0.0, w.phaseDeg ?? 0.0, thetaWorld, tTurn);
+    }
+    if (!Number.isFinite(r) || r <= 0.0) {
+      throw new GeometryError(`radius collapsed through the axis at section angle ${phi}`);
+    }
+    points.push([r * Math.cos(thetaWorld), r * Math.sin(thetaWorld), zOut]);
+  }
+
+  return points;
+}

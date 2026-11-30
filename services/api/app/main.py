@@ -18,7 +18,9 @@ import json
 import re
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Response
+from typing import Literal
+
+from fastapi import FastAPI, HTTPException, Query, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
@@ -111,8 +113,18 @@ def preset(preset_id: str) -> dict:
 
 
 @app.post("/api/preview")
-def preview(project: Project) -> dict:
-    return service.build_preview(project)
+def preview(
+    project: Project,
+    resolution: Literal["full", "draft"] = Query(default="full"),
+) -> dict:
+    """Project JSON -> toolpath preview payload.
+
+    `resolution=draft` caps the generated points at the same budget the
+    TypeScript core uses (40k) — for interaction while dragging controls.
+    The default `full` is unchanged. The request contract is additive:
+    the body is still the raw Project document.
+    """
+    return service.build_preview(project, resolution=resolution)
 
 
 @app.post("/api/export/gcode")

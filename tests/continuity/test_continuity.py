@@ -38,11 +38,27 @@ def make_project(generator_id: str, **overrides) -> Project:
         path=PathParams(rise_per_turn_mm=0.5, segments_per_turn=32, segments_per_ripple=8),
         extrusion=ExtrusionParams(width_mm=0.45, height_mm=0.2),
     )
+    if generator_id == "morph-mesh":
+        defaults["pattern"] = Pattern()
+        defaults["morph_shape"] = {
+            "keyframes": [
+                {"heightFraction": 0.0, "rotationDeg": 0.0, "easing": "linear",
+                 "shape": {"kind": "superformula", "m": 4, "a": 1, "b": 1, "n1": 2, "n2": 2, "n3": 2}},
+                {"heightFraction": 1.0, "rotationDeg": 20.0, "easing": "linear",
+                 "shape": {"kind": "superformula", "m": 5, "a": 1, "b": 1, "n1": 1, "n2": 1, "n3": 1}},
+            ],
+            "twist": {"perTurnDeg": 2.0},
+            "radialWobble": None,
+            "zWobble": None,
+        }
     defaults.update(overrides)
     return Project(**defaults)
 
 
-@pytest.mark.parametrize("generator_id", ["smooth-spiral", "ripple-mesh"])
+ALL_GENERATORS = ["smooth-spiral", "ripple-mesh", "morph-mesh"]
+
+
+@pytest.mark.parametrize("generator_id", ALL_GENERATORS)
 def test_design_is_one_continuous_extruding_path(generator_id):
     generator = get_generator(generator_id)
     steps = generator.generate(make_project(generator_id))
@@ -54,7 +70,7 @@ def test_design_is_one_continuous_extruding_path(generator_id):
     assert paths[0]["extruderOn"] is True
 
 
-@pytest.mark.parametrize("generator_id", ["smooth-spiral", "ripple-mesh"])
+@pytest.mark.parametrize("generator_id", ALL_GENERATORS)
 def test_no_non_finite_coordinates(generator_id):
     generator = get_generator(generator_id)
     pts = [s for s in generator.generate(make_project(generator_id)) if type(s).__name__ == "Point"]
@@ -62,7 +78,7 @@ def test_no_non_finite_coordinates(generator_id):
         assert math.isfinite(s.x) and math.isfinite(s.y) and math.isfinite(s.z)
 
 
-@pytest.mark.parametrize("generator_id", ["smooth-spiral", "ripple-mesh"])
+@pytest.mark.parametrize("generator_id", ALL_GENERATORS)
 def test_segment_lengths_are_bounded(generator_id):
     """No teleporting jumps: each segment must be plausibly small relative to
     the sampling density."""
@@ -74,7 +90,7 @@ def test_segment_lengths_are_bounded(generator_id):
     assert seg.max() < 5.0, f"unreasonably long segment: {seg.max():.3f} mm"
 
 
-@pytest.mark.parametrize("generator_id", ["smooth-spiral", "ripple-mesh"])
+@pytest.mark.parametrize("generator_id", ALL_GENERATORS)
 def test_diagnostics_report_no_interruptions(generator_id):
     from app.service import build_preview
     payload = build_preview(make_project(generator_id))

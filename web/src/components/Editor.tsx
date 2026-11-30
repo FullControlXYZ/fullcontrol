@@ -1,49 +1,19 @@
-import { useEffect, useState } from "react";
-import type { GeneratorInfo, ProfilePoint, Project } from "../types";
+import { useMemo } from "react";
+import type { GeneratorInfo, ProfilePoint, Project, MorphShape } from "../types";
+import NumberField from "./NumberField";
+import MorphSection from "./MorphSection";
+import SectionCanvas from "./SectionCanvas";
+import { projectToDesign } from "../lib/projectDesign";
 
-interface NumberFieldProps {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  step?: number;
-  unit?: string;
-  onChange: (v: number) => void;
-}
-
-function NumberField({ label, value, min, max, step = 1, unit, onChange }: NumberFieldProps) {
-  const [text, setText] = useState(String(value));
-  const [focused, setFocused] = useState(false);
-
-  useEffect(() => {
-    if (!focused) setText(String(value));
-  }, [value, focused]);
-
-  return (
-    <label className="field">
-      <span className="field-label">{label}</span>
-      <span className="field-input">
-        <input
-          type="number"
-          value={text}
-          min={min}
-          max={max}
-          step={step}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          onChange={(e) => {
-            const t = e.target.value;
-            setText(t);
-            if (t.trim() === "") return;
-            const n = Number(t);
-            if (Number.isFinite(n)) onChange(n);
-          }}
-        />
-        {unit && <span className="field-unit">{unit}</span>}
-      </span>
-    </label>
-  );
-}
+const DEFAULT_MORPH_SHAPE: MorphShape = {
+  keyframes: [
+    { heightFraction: 0, rotationDeg: 0, easing: "smoothstep", shape: { kind: "superformula", m: 4, a: 1, b: 1, n1: 2, n2: 2, n3: 2 } },
+    { heightFraction: 1, rotationDeg: 0, easing: "smoothstep", shape: { kind: "superformula", m: 5, a: 1, b: 1, n1: 1, n2: 1, n3: 1 } },
+  ],
+  twist: { perTurnDeg: 0 },
+  radialWobble: null,
+  zWobble: null,
+};
 
 interface ProfileEditorProps {
   profile: ProfilePoint[];
@@ -121,6 +91,8 @@ interface EditorProps {
   onExportProject: () => void;
   onImportProject: (file: File) => void;
   exporting: boolean;
+  scrubberU: number;
+  onScrubberChange: (u: number) => void;
 }
 
 export default function Editor({
@@ -131,12 +103,16 @@ export default function Editor({
   onExportProject,
   onImportProject,
   exporting,
+  scrubberU,
+  onScrubberChange,
 }: EditorProps) {
   const set = (patch: Partial<Project>) => onChange({ ...project, ...patch });
   const setShape = (patch: Partial<Project["shape"]>) => set({ shape: { ...project.shape, ...patch } });
   const setPattern = (patch: Partial<Project["pattern"]>) => set({ pattern: { ...project.pattern, ...patch } });
   const setPath = (patch: Partial<Project["path"]>) => set({ path: { ...project.path, ...patch } });
   const setExtrusion = (patch: Partial<Project["extrusion"]>) => set({ extrusion: { ...project.extrusion, ...patch } });
+  const isMorph = project.generator.id === "morph-mesh";
+  const morphDesign = useMemo(() => projectToDesign(project), [project]);
 
   return (
     <div className="editor">
@@ -171,6 +147,27 @@ export default function Editor({
         </label>
       </section>
 
+      {isMorph && (
+        <section className="card">
+          <h2>Morph shape</h2>
+          {project.morphShape ? (
+            <>
+              <SectionCanvas design={morphDesign} u={scrubberU} onHeightChange={onScrubberChange} />
+              <MorphSection morphShape={project.morphShape} onChange={(ms) => set({ morphShape: ms })} />
+            </>
+          ) : (
+            <div className="morph-empty">
+              <p className="hint">
+                The morph-mesh generator needs a morph shape: keyframes that define the section at each height.
+              </p>
+              <button type="button" className="ghost-btn" onClick={() => set({ morphShape: DEFAULT_MORPH_SHAPE })}>
+                Enable morph shape
+              </button>
+            </div>
+          )}
+        </section>
+      )}
+
       <section className="card">
         <h2>Silhouette</h2>
         <NumberField label="Total height" value={project.shape.heightMm} min={0.1} max={1000} step={1} unit="mm" onChange={(v) => setShape({ heightMm: v })} />
@@ -179,6 +176,9 @@ export default function Editor({
 
       <section className="card">
         <h2>Ripple pattern</h2>
+        {project.generator.id !== "ripple-mesh" && (
+          <p className="hint">The ripple pattern is ignored by the {project.generator.id} generator.</p>
+        )}
         <div className="field-row">
           <NumberField label="Ripples per turn" value={project.pattern.ripplesPerTurn} min={0} max={2000} step={1} onChange={(v) => setPattern({ ripplesPerTurn: Math.round(v) })} />
           <NumberField label="Amplitude" value={project.pattern.amplitudeMm} min={0} max={100} step={0.1} unit="mm" onChange={(v) => setPattern({ amplitudeMm: v })} />

@@ -1,0 +1,276 @@
+"""Point generation: combine the morph track, silhouette envelope, twist,
+wobble, and the continuous-rise helical path into one list of (x, y, z) points.
+
+Pure function of the design document. No FullControl, no numpy, no I/O.
+
+Model (same structure as the ripple-mesh generator):
+  - turn coordinate t_turn in [0, total_turns], theta = 2*pi*t_turn + startAngle
+  - height fraction u = t_turn / total_turns, z = u * heightMm
+  - keyframe track at u gives the interpolated section (radial fn + rotationDeg)
+  - rotation_total_deg = keyframe rotation + twistPerTurnDeg * t_turn
+  - phi = theta - rotation_total_deg (section angle)
+  - r = R(z) * section_r(phi)  [silhouette scale envelope, linear interp]
+  - r += radial wobble (mm, world-space, function of theta and t_turn)
+  - z_out = z + z wobble (mm, world-space)
+
+`resolution="draft"` caps the point count at DRAFT_MAX_POINTS (the same cap
+the TypeScript core uses); the viewer decimates further for rendering.
+"""
+
+from __future__ import annotations
+
+import math
+from typing import Dict, List, Mapping, Sequence, Tuple
+
+from .morph import KeyframeTrack, track_at
+from .shapes import GeometryError
+from .twist import continuous_twist_deg
+from .wobble import radial_wobble_dr, z_wobble_dz
+
+Point3 = Tuple[float, float, float]
+
+#: Draft-resolution cap on generated points (same cap as the TS core).
+DRAFT_MAX_POINTS = 40_000
+
+_VALID_EASING = {"linear", "smoothstep", "ease_in", "ease_out", "hold"}
+
+
+def _require_finite(value, name, context):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise GeometryError(f"{context}: {name} must be a number, got {type(value).__name__}")
+    v = float(value)
+    if not math.isfinite(v):
+        raise GeometryError(f"{context}: {name} must be finite, got {v!r}")
+    return v
+
+
+def _validate_design(design: Mapping) -> Dict:
+    if not isinstance(design, Mapping):
+        raise GeometryError("design must be a mapping")
+    height = _require_finite(design.get("heightMm"), "heightMm", "design")
+    if height <= 0:
+        raise GeometryError(f"design: heightMm must be > 0, got {height}")
+
+    profile_raw = design.get("profile")
+    if not isinstance(profile_raw, Sequence) or len(profile_raw) < 1:
+        raise GeometryError("design: profile must contain at least 1 point")
+    profile = []
+    for i, p in enumerate(profile_raw):
+        if not isinstance(p, Mapping):
+            raise GeometryError(f"design: profile[{i}] must be a mapping")
+        frac = _require_finite(p.get("heightFraction"), "heightFraction", f"design.profile[{i}]")
+        radius = _require_finite(p.get("radiusMm"), "radiusMm", f"design.profile[{i}]")
+        if not 0.0 <= frac <= 1.0:
+            raise GeometryError(f"design: profile[{i}].heightFraction must be in [0, 1], got {frac}")
+        if radius <= 0.0:
+            raise GeometryError(f"design: profile[{i}].radiusMm must be > 0, got {radius}")
+        profile.append({"heightFraction": frac, "radiusMm": radius})
+    profile.sort(key=lambda p: p["heightFraction"])
+    fractions = [p["heightFraction"] for p in profile]
+    if len(set(fractions)) != len(fractions):
+        raise GeometryError("design: profile contains duplicate heightFraction values")
+
+    rise = _require_finite(design.get("risePerTurnMm"), "risePerTurnMm", "design")
+    if rise <= 0:
+        raise GeometryError(f"design: risePerTurnMm must be > 0, got {rise}")
+    total_turns = height / rise
+    if total_turns < 1.0:
+        raise GeometryError(
+            f"design: risePerTurnMm ({rise}) exceeds the total height ({height}); the spiral needs at least one turn"
+        )
+
+    start_angle = _require_finite(design.get("startAngleDeg", 0.0), "startAngleDeg", "design")
+
+    segments_per_turn = design.get("segmentsPerTurn", 96)
+    if isinstance(segments_per_turn, bool) or not isinstance(segments_per_turn, int):
+        raise GeometryError(f"design: segmentsPerTurn must be an int, got {segments_per_turn!r}")
+    if segments_per_turn < 4:
+        raise GeometryError(f"design: segmentsPerTurn must be >= 4, got {segments_per_turn}")
+
+    keyframes_raw = design.get("keyframes")
+    if not isinstance(keyframes_raw, Sequence) or len(keyframes_raw) < 2:
+        raise GeometryError("design: keyframes must contain at least 2 keyframes")
+    keyframes = []
+    for i, kf in enumerate(keyframes_raw):
+        if not isinstance(kf, Mapping):
+            raise GeometryError(f"design: keyframes[{i}] must be a mapping")
+        frac = _require_finite(kf.get("heightFraction"), "heightFraction", f"design.keyframes[{i}]")
+        if not 0.0 <= frac <= 1.0:
+            raise GeometryError(f"design: keyframes[{i}].heightFraction must be in [0, 1], got {frac}")
+        rotation = _require_finite(kf.get("rotationDeg", 0.0), "rotationDeg", f"design.keyframes[{i}]")
+        easing = kf.get("easing", "smoothstep")
+        if not isinstance(easing, str) or easing not in _VALID_EASING:
+            raise GeometryError(
+                f"design: keyframes[{i}].easing must be one of {sorted(_VALID_EASING)}, got {easing!r}"
+            )
+        shape = kf.get("shape")
+        if not isinstance(shape, Mapping):
+            raise GeometryError(f"design: keyframes[{i}].shape must be a mapping")
+        keyframes.append({"heightFraction": frac, "rotationDeg": rotation, "easing": easing, "shape": shape})
+    keyframes.sort(key=lambda k: k["heightFraction"])
+    kf_fracs = [k["heightFraction"] for k in keyframes]
+    for i in range(1, len(kf_fracs)):
+        if kf_fracs[i] <= kf_fracs[i - 1]:
+            raise GeometryError("design: keyframes must have strictly increasing heightFraction values")
+    if kf_fracs[0] != 0.0 or kf_fracs[-1] != 1.0:
+        raise GeometryError("design: keyframes must start at heightFraction 0.0 and end at 1.0")
+
+    twist_per_turn = _require_finite(design.get("twistPerTurnDeg", 0.0), "twistPerTurnDeg", "design")
+
+    radial_wobble = _validate_wobble(design.get("radialWobble"), "radialWobble")
+    z_wobble = _validate_wobble(design.get("zWobble"), "zWobble")
+
+    return {
+        "heightMm": height,
+        "profile": profile,
+        "risePerTurnMm": rise,
+        "totalTurns": total_turns,
+        "startAngleDeg": start_angle,
+        "segmentsPerTurn": segments_per_turn,
+        "keyframes": keyframes,
+        "twistPerTurnDeg": twist_per_turn,
+        "radialWobble": radial_wobble,
+        "zWobble": z_wobble,
+    }
+
+
+def _validate_wobble(value, name):
+    if value is None:
+        return None
+    if not isinstance(value, Mapping):
+        raise GeometryError(f"design: {name} must be a mapping or null")
+    amplitude = _require_finite(value.get("amplitudeMm"), "amplitudeMm", f"design.{name}")
+    if amplitude < 0.0:
+        raise GeometryError(f"design: {name}.amplitudeMm must be >= 0, got {amplitude}")
+    lobes = _require_finite(value.get("lobes"), "lobes", f"design.{name}")
+    if lobes < 0.0:
+        raise GeometryError(f"design: {name}.lobes must be >= 0, got {lobes}")
+    phase = _require_finite(value.get("phaseDeg", 0.0), "phaseDeg", f"design.{name}")
+    per_turn = _require_finite(value.get("perTurnPhaseDeg", 0.0), "perTurnPhaseDeg", f"design.{name}")
+    return {
+        "amplitudeMm": amplitude,
+        "lobes": lobes,
+        "phaseDeg": phase,
+        "perTurnPhaseDeg": per_turn,
+    }
+
+
+def _silhouette_radius_fn(profile: Sequence[Mapping], height_mm: float):
+    fractions = [p["heightFraction"] for p in profile]
+    radii = [p["radiusMm"] for p in profile]
+
+    def radius_at(z_mm: float) -> float:
+        frac = max(0.0, min(1.0, z_mm / height_mm))
+        if frac <= fractions[0]:
+            return radii[0]
+        if frac >= fractions[-1]:
+            return radii[-1]
+        for i in range(1, len(profile)):
+            f0, f1 = fractions[i - 1], fractions[i]
+            if frac <= f1:
+                span = f1 - f0
+                w = 0.0 if span == 0 else (frac - f0) / span
+                return radii[i - 1] + w * (radii[i] - radii[i - 1])
+        return radii[-1]
+
+    return radius_at
+
+
+def generate_points(design: Mapping, resolution: str = "full") -> List[Point3]:
+    """Generate the continuous toolpath point cloud for a morph-mesh design.
+
+    Returns a list of (x, y, z) tuples in millimetres. Deterministic: the same
+    design always produces the same bytes.
+    """
+    if resolution not in ("full", "draft"):
+        raise GeometryError(f"resolution must be 'full' or 'draft', got {resolution!r}")
+    d = _validate_design(design)
+
+    segments_per_turn = d["segmentsPerTurn"]
+    if resolution == "draft":
+        # Draft cap: at most DRAFT_MAX_POINTS points — reduce sampling, never increase it.
+        segments_per_turn = min(
+            segments_per_turn,
+            max(4, int((DRAFT_MAX_POINTS - 1) / d["totalTurns"])),
+        )
+
+    n_points = math.ceil(d["totalTurns"] * segments_per_turn) + 1
+    radius_at = _silhouette_radius_fn(d["profile"], d["heightMm"])
+    start_angle_rad = math.radians(d["startAngleDeg"])
+    track = KeyframeTrack(d["keyframes"])
+
+    points: List[Point3] = []
+    for i in range(n_points):
+        t_turn = min(i / segments_per_turn, d["totalTurns"])
+        u = t_turn / d["totalTurns"]
+        z = u * d["heightMm"]
+        theta = 2.0 * math.pi * t_turn + start_angle_rad
+
+        radial_fn, rotation_deg, _, _ = track.evaluate(u)
+        rotation_total_deg = rotation_deg + continuous_twist_deg(d["twistPerTurnDeg"], t_turn)
+        phi = theta - math.radians(rotation_total_deg)
+
+        r_shape = radial_fn(phi)
+        r = radius_at(z) * r_shape
+
+        if d["radialWobble"] is not None:
+            w = d["radialWobble"]
+            r += radial_wobble_dr(w["amplitudeMm"], w["lobes"], w["perTurnPhaseDeg"], w["phaseDeg"], theta, t_turn)
+
+        z_out = z
+        if d["zWobble"] is not None:
+            w = d["zWobble"]
+            z_out = z + z_wobble_dz(w["amplitudeMm"], w["lobes"], w["perTurnPhaseDeg"], w["phaseDeg"], theta, t_turn)
+
+        if not math.isfinite(r) or r <= 0.0:
+            raise GeometryError(
+                f"radius collapsed through the axis at turn {t_turn:.4f} (u={u:.4f}, theta={theta:.4f})"
+            )
+        if not math.isfinite(z_out):
+            raise GeometryError(f"non-finite z at turn {t_turn:.4f}")
+
+        points.append((r * math.cos(theta), r * math.sin(theta), z_out))
+
+    return points
+
+
+def section_points(design: Mapping, u: float, samples: int = 128) -> List[Point3]:
+    """The morphed cross-section at normalized height u (0..1).
+
+    Returns a list of (x, y, z) points in shape space rotated by the total
+    rotation (keyframe rotation + continuous twist) at that height. This is
+    what the viewer's height scrubber and ghost rings draw.
+    """
+    if samples < 3:
+        raise ValueError("section_points: samples must be >= 3")
+    d = _validate_design(design)
+    u = max(0.0, min(1.0, u))
+
+    t_turn = u * d["totalTurns"]
+    z = u * d["heightMm"]
+    start_angle_rad = math.radians(d["startAngleDeg"])
+    radius_at = _silhouette_radius_fn(d["profile"], d["heightMm"])
+    R = radius_at(z)
+
+    track = KeyframeTrack(d["keyframes"])
+    radial_fn, rotation_deg, _, _ = track.evaluate(u)
+    rotation_total_deg = rotation_deg + continuous_twist_deg(d["twistPerTurnDeg"], t_turn)
+    rotation_total_rad = math.radians(rotation_total_deg)
+
+    points: List[Point3] = []
+    for j in range(samples):
+        phi = 2.0 * math.pi * j / samples
+        theta_world = phi + rotation_total_rad + start_angle_rad
+        r = R * radial_fn(phi)
+        if d["radialWobble"] is not None:
+            w = d["radialWobble"]
+            r += radial_wobble_dr(w["amplitudeMm"], w["lobes"], w["perTurnPhaseDeg"], w["phaseDeg"], theta_world, t_turn)
+        z_out = z
+        if d["zWobble"] is not None:
+            w = d["zWobble"]
+            z_out = z + z_wobble_dz(w["amplitudeMm"], w["lobes"], w["perTurnPhaseDeg"], w["phaseDeg"], theta_world, t_turn)
+        if not math.isfinite(r) or r <= 0.0:
+            raise GeometryError(f"radius collapsed through the axis at section angle {phi}")
+        points.append((r * math.cos(theta_world), r * math.sin(theta_world), z_out))
+
+    return points

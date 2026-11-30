@@ -1,0 +1,208 @@
+"""Morph-mesh generator: morphing organic/geometric cross-sections along a
+continuous helix.
+
+Same continuous-extrusion structure as the ripple-mesh generator (non-extruding
+approach move, then one unbroken extruding polyline), with the section
+morphing driven by the pure geometry core (app.geometry.pipeline). The
+geometry core is the single definition of the math; this generator only
+translates the validated project into the plain design dict the core
+consumes and serializes the points to FullControl steps.
+
+This is a proposed starting model, not a verified printable recipe.
+Printability is a physical question answered by test prints.
+"""
+
+from __future__ import annotations
+
+import math
+from typing import Mapping
+
+import fullcontrol as fc
+
+from app.generators.common import (
+    DRAFT_MAX_POINTS,
+    GenerationError,
+    check_point_budget,
+    draft_segments_per_turn,
+    extrusion_on,
+    preamble,
+    resolve_resolution,
+)
+from app.geometry.pipeline import generate_points
+from app.geometry.shapes import GeometryError
+from app.geometry.morph import KeyframeTrack
+from app.geometry.twist import continuous_twist_deg
+from app.geometry.wobble import radial_wobble_dr
+from app.schemas.project import (
+    FourierShape,
+    PolygonShape,
+    Project,
+    SuperformulaShape,
+)
+
+
+class MorphMeshGenerator:
+    id = "morph-mesh"
+    version = 1
+
+    def validate(self, project: Project) -> list[str]:
+        errors: list[str] = []
+        ms = project.morph_shape
+        if ms is None:
+            errors.append("morph-mesh requires a morphShape block")
+            return errors
+
+        # Radius collapse (cheap pre-check): sample the section at several
+        # heights and verify the radius never drives the path through the axis.
+        try:
+            _check_radius_collapse(project, ms)
+        except GeometryError as exc:
+            errors.append(str(exc))
+
+        return errors
+
+    def generate(self, project: Project, resolution: str = "full") -> list:
+        errors = self.validate(project)
+        if errors:
+            raise ValueError(f"invalid project for {self.id}: {errors}")
+
+        resolution = resolve_resolution(resolution)
+        design = _project_to_design(project)
+        if resolution == "draft":
+            # Mirror the core's draft cap so the hard budget check uses the
+            # reduced sampling (the core re-caps defensively).
+            design["segmentsPerTurn"] = draft_segments_per_turn(
+                project, design["segmentsPerTurn"], DRAFT_MAX_POINTS
+            )
+        check_point_budget(project, design["segmentsPerTurn"])
+
+        try:
+            points = generate_points(design, resolution=resolution)
+        except GeometryError as exc:
+            raise GenerationError([str(exc)]) from exc
+
+        steps = preamble(project)
+        for i, (x, y, z) in enumerate(points):
+            steps.append(fc.Point(x=x, y=y, z=z))
+            if i == 0:
+                steps.extend(extrusion_on())
+        return steps
+
+
+def _project_to_design(project: Project) -> Mapping:
+    """Translate the validated Project into the plain design dict the core consumes."""
+    ms = project.morph_shape
+    return {
+        "heightMm": project.shape.height_mm,
+        "profile": [
+            {"heightFraction": p.height_fraction, "radiusMm": p.radius_mm}
+            for p in project.shape.profile
+        ],
+        "risePerTurnMm": project.path.rise_per_turn_mm,
+        "startAngleDeg": project.path.start_angle_deg,
+        "segmentsPerTurn": project.path.segments_per_turn,
+        "keyframes": [
+            {
+                "heightFraction": kf.height_fraction,
+                "rotationDeg": kf.rotation_deg,
+                "easing": kf.easing,
+                "shape": shape_to_plain_dict(kf.shape),
+            }
+            for kf in ms.keyframes
+        ],
+        "twistPerTurnDeg": ms.twist.per_turn_deg,
+        "radialWobble": _wobble_to_dict(ms.radial_wobble),
+        "zWobble": _wobble_to_dict(ms.z_wobble),
+    }
+
+
+def shape_to_plain_dict(shape) -> Mapping:
+    if isinstance(shape, SuperformulaShape):
+        return {
+            "kind": "superformula",
+            "m": shape.m, "a": shape.a, "b": shape.b,
+            "n1": shape.n1, "n2": shape.n2, "n3": shape.n3,
+        }
+    if isinstance(shape, FourierShape):
+        return {
+            "kind": "fourier",
+            "baseRadiusMm": shape.base_radius_mm,
+            "harmonics": [
+                {"k": h.k, "amplitudeMm": h.amplitude_mm, "phaseDeg": h.phase_deg}
+                for h in shape.harmonics
+            ],
+        }
+    if isinstance(shape, PolygonShape):
+        return {
+            "kind": "polygon",
+            "sides": shape.sides,
+            "cornerRadiusMm": shape.corner_radius_mm,
+        }
+    raise GenerationError([f"unsupported shape kind: {type(shape).__name__}"])
+
+
+def _wobble_to_dict(wobble) -> Mapping | None:
+    if wobble is None:
+        return None
+    return {
+        "amplitudeMm": wobble.amplitude_mm,
+        "lobes": wobble.lobes,
+        "phaseDeg": wobble.phase_deg,
+        "perTurnPhaseDeg": wobble.per_turn_phase_deg,
+    }
+
+
+def _check_radius_collapse(project: Project, ms) -> None:
+    """Cheap pre-check: sample the design and verify every point keeps a positive radius."""
+    design = _project_to_design(project)
+    height = project.shape.height_mm
+    rise = project.path.rise_per_turn_mm
+    total_turns = height / rise
+    fractions = sorted(p.height_fraction for p in project.shape.profile)
+    radii = [p.radius_mm for p in project.shape.profile]
+
+    def radius_at(z_mm):
+        frac = max(0.0, min(1.0, z_mm / height))
+        if frac <= fractions[0]:
+            return radii[0]
+        if frac >= fractions[-1]:
+            return radii[-1]
+        for i in range(1, len(fractions)):
+            f0, f1 = fractions[i - 1], fractions[i]
+            if frac <= f1:
+                span = f1 - f0
+                w = 0.0 if span == 0 else (frac - f0) / span
+                return radii[i - 1] + w * (radii[i] - radii[i - 1])
+        return radii[-1]
+
+    start_angle_rad = math.radians(project.path.start_angle_deg)
+    track = KeyframeTrack(design["keyframes"])
+    min_radius = math.inf
+    n_z_samples = 33
+    n_theta_samples = 64
+    for i in range(n_z_samples):
+        u = i / (n_z_samples - 1)
+        t_turn = u * total_turns
+        z = u * height
+        theta = 2.0 * math.pi * t_turn + start_angle_rad
+        radial_fn, rotation_deg, _, _ = track.evaluate(u)
+        rotation_total_deg = rotation_deg + continuous_twist_deg(ms.twist.per_turn_deg, t_turn)
+        R = radius_at(z)
+        for j in range(n_theta_samples):
+            phi = 2.0 * math.pi * j / n_theta_samples
+            # world angle of this section point (matches the pipeline)
+            theta_world = phi + math.radians(rotation_total_deg) + start_angle_rad
+            r = R * radial_fn(phi)
+            if ms.radial_wobble is not None:
+                w = ms.radial_wobble
+                r += radial_wobble_dr(w.amplitude_mm, w.lobes, w.per_turn_phase_deg, w.phase_deg, theta_world, t_turn)
+            if r < min_radius:
+                min_radius = r
+
+    if not math.isfinite(min_radius):
+        raise GeometryError("radius collapse check produced a non-finite radius")
+    if min_radius <= 0.0:
+        raise GeometryError(
+            f"silhouette + shape + wobble drive the path through the axis "
+            f"(minimum radius {min_radius:.3f} mm)"
+        )

@@ -50,18 +50,44 @@ def test_preset_round_trip(client):
 
 def test_all_presets_serve_and_validate(client):
     presets = client.get("/api/presets").json()
-    assert len(presets) >= 4, "expected the four preset projects to be listed"
+    assert len(presets) >= 7, "expected the seven preset projects to be listed"
     for summary in presets:
         response = client.get(f"/api/presets/{summary['id']}")
         assert response.status_code == 200
         data = response.json()
         # Every preset must validate through the same Project model the API uses.
         project = Project.model_validate(data)
-        assert project.schema_version == 1
+        assert project.schema_version in (1, 2)
         assert project.generator.id
         assert project.generator.version >= 1
         assert summary["id"] == summary["id"].lower()
         assert summary["generatorId"] == project.generator.id
+
+
+def test_morph_mesh_presets_serve_and_validate(client):
+    for preset_id in ("circle_to_star", "polygon_to_blob_twist", "wobble_vase"):
+        response = client.get(f"/api/presets/{preset_id}")
+        assert response.status_code == 200
+        data = response.json()
+        project = Project.model_validate(data)
+        assert project.generator.id == "morph-mesh"
+        assert project.generator.version == 1
+        assert project.schema_version == 2
+        assert project.morph_shape is not None
+        assert len(project.morph_shape.keyframes) >= 2
+
+
+def test_morph_mesh_presets_generate_preview(client):
+    from app.service import build_preview
+
+    for preset_id in ("circle_to_star", "polygon_to_blob_twist", "wobble_vase"):
+        data = client.get(f"/api/presets/{preset_id}").json()
+        project = Project.model_validate(data)
+        payload = build_preview(project)
+        assert payload["diagnostics"]["errors"] == []
+        assert payload["generator"] == {"id": "morph-mesh", "version": 1}
+        assert payload["paths"], "expected generated paths"
+        assert payload["stats"]["extrusionInterruptions"] == 0
 
 
 def test_preset_file_matches_served_payload(client):
