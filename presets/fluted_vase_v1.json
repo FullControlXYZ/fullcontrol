@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "name": "Fluted vase",
+  "generator": { "id": "ripple-mesh", "version": 1 },
+  "shape": {
+    "heightMm": 120,
+    "profile": [
+      { "heightFraction": 0.0, "radiusMm": 42 },
+      { "heightFraction": 0.5, "radiusMm": 40 },
+      { "heightFraction": 1.0, "radiusMm": 44 }
+    ]
+  },
+  "pattern": {
+    "ripplesPerTurn": 32,
+    "amplitudeMm": 1.0,
+    "phaseOffsetDeg": 0,
+    "phaseShiftPerTurnDeg": 0
+  },
+  "path": {
+    "risePerTurnMm": 0.4,
+    "startAngleDeg": 0,
+    "segmentsPerTurn": 96,
+    "segmentsPerRipple": 6
+  },
+  "extrusion": {
+    "widthMm": 0.45,
+    "heightMm": 0.2,
+    "filamentDiameterMm": 1.75,
+    "printSpeedMmS": 40,
+    "travelSpeedMmS": 120
+  },
+  "printerProfileId": null,
+  "notes": "Vertical flutes: ripple-mesh with zero phase shift. Values illustrate the schema; printability is a physical question — verify with a test print."
+}

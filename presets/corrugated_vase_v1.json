@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "name": "Corrugated vase",
+  "generator": { "id": "smooth-spiral", "version": 1 },
+  "shape": {
+    "heightMm": 100,
+    "profile": [
+      { "heightFraction": 0.0, "radiusMm": 42 },
+      { "heightFraction": 0.6, "radiusMm": 38 },
+      { "heightFraction": 1.0, "radiusMm": 40 }
+    ]
+  },
+  "pattern": {
+    "ripplesPerTurn": 0,
+    "amplitudeMm": 0,
+    "phaseOffsetDeg": 0,
+    "phaseShiftPerTurnDeg": 0
+  },
+  "path": {
+    "risePerTurnMm": 0.15,
+    "startAngleDeg": 0,
+    "segmentsPerTurn": 96,
+    "segmentsPerRipple": 6
+  },
+  "extrusion": {
+    "widthMm": 0.5,
+    "heightMm": 0.2,
+    "filamentDiameterMm": 1.75,
+    "printSpeedMmS": 40,
+    "travelSpeedMmS": 120
+  },
+  "printerProfileId": null,
+  "notes": "Horizontal-band corrugated vase: smooth spiral with a small rise per turn (many tight turns). Values illustrate the schema; printability is a physical question — verify with a test print."
+}

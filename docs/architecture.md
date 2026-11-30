@@ -77,6 +77,8 @@ Key rules:
 
 ## Running
 
+API (terminal 1):
+
 ```bash
 uv venv .venv
 uv pip install --python .venv/bin/python -e services/api
@@ -84,8 +86,29 @@ uv pip install --python .venv/bin/python -e services/api
 cd services/api && ../../.venv/bin/uvicorn app.main:app --port 8100
 ```
 
+Frontend, dev (terminal 2):
+
+```bash
+cd web
+npm install
+npm run dev   # Vite on 5173, proxies /api and /health to the API
+```
+
+Frontend, production (single process):
+
+```bash
+cd web && npm install && npm run build
+cd services/api && ../../.venv/bin/uvicorn app.main:app --port 8100
+# open http://127.0.0.1:8100/ — FastAPI serves web/dist at /
+```
+
 Note: if your shell has a stale `VIRTUAL_ENV`, `uv pip install` targets the
 wrong environment — pass `--python .venv/bin/python` explicitly.
+
+Note: the npm registry is not reachable from every environment; if `npm
+install` fails, run it on a machine with registry access. `package-lock.json`
+is committed after the first successful install so the environment is
+reproducible.
 
 ## P2S printer profile (Phase 0 spike complete)
 

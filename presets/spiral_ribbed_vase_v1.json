@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "name": "Spiral-ribbed vase",
+  "generator": { "id": "ripple-mesh", "version": 1 },
+  "shape": {
+    "heightMm": 140,
+    "profile": [
+      { "heightFraction": 0.0, "radiusMm": 47 },
+      { "heightFraction": 0.55, "radiusMm": 34 },
+      { "heightFraction": 0.85, "radiusMm": 39 },
+      { "heightFraction": 1.0, "radiusMm": 38 }
+    ]
+  },
+  "pattern": {
+    "ripplesPerTurn": 44,
+    "amplitudeMm": 0.6,
+    "phaseOffsetDeg": 0,
+    "phaseShiftPerTurnDeg": 90
+  },
+  "path": {
+    "risePerTurnMm": 0.42,
+    "startAngleDeg": 0,
+    "segmentsPerTurn": 96,
+    "segmentsPerRipple": 6
+  },
+  "extrusion": {
+    "widthMm": 0.5,
+    "heightMm": 0.2,
+    "filamentDiameterMm": 1.75,
+    "printSpeedMmS": 40,
+    "travelSpeedMmS": 120
+  },
+  "printerProfileId": null,
+  "notes": "Diagonal ribbed vase: ripple-mesh with a ~90 deg phase shift per turn. Values illustrate the schema; printability is a physical question — verify with a test print."
+}
