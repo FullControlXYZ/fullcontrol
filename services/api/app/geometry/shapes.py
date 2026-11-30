@@ -148,6 +148,54 @@ def polygon(sides: int, corner_radius_mm: float) -> Shape:
     return radial
 
 
+def expression(source: str) -> Shape:
+    """Expression shape: compile the expression once, evaluate N times.
+
+    The expression is a star-shaped radial function of the section angle
+    (u=0, t=0, z=0 — the shape is static by design; u/t/z exist in the
+    grammar for the height-modulation and theta-warp layers, which evaluate
+    with the live context). Parsing happens once at construction; evaluation
+    raises GeometryError on non-finite or non-positive results (never a NaN
+    leaking into the toolpath).
+    """
+    from .expr import Expr
+
+    compiled = Expr(source)  # raises GeometryError on parse/limit errors
+
+    def radial(theta: float) -> float:
+        val = compiled.eval({"theta": theta})
+        if not math.isfinite(val) or val <= 0.0:
+            raise GeometryError(f"expression: non-finite/non-positive radius at theta={theta}")
+        return val
+
+    return radial
+
+
+def validate_expression_shape(shape: Mapping) -> None:
+    """Blocking validation for an expression shape.
+
+    Must parse; must contain no unknown identifiers; must evaluate finite
+    and positive at 256 theta samples (u=0). Raises GeometryError naming
+    the offending angle — never an uncaught exception.
+    """
+    from .expr import Expr
+
+    source = shape.get("expression") if isinstance(shape, Mapping) else None
+    if not isinstance(source, str) or not source.strip():
+        raise GeometryError("expression: expression must be a non-empty string")
+    compiled = Expr(source)
+    for i in range(256):
+        theta = 2.0 * math.pi * i / 256
+        try:
+            val = compiled.eval({"theta": theta})
+        except GeometryError as exc:
+            raise GeometryError(f"expression '{source}': evaluation failed at theta={theta:.4f}: {exc}") from exc
+        if not math.isfinite(val):
+            raise GeometryError(f"expression '{source}': non-finite radius at theta={theta:.4f}")
+        if val <= 0.0:
+            raise GeometryError(f"expression '{source}': radius must be > 0 at theta={theta:.4f}, got {val!r}")
+
+
 def _polygon_outline(vertices, rho, sides):
     """Build the closed outline of the (possibly rounded) regular polygon.
 

@@ -1,5 +1,5 @@
-import { useMemo } from "react";
-import type { GeneratorInfo, ProfilePoint, Project, MorphShape } from "../types";
+import { useMemo, useState } from "react";
+import type { GeneratorInfo, FourierShape, ProfilePoint, Project, MorphShape } from "../types";
 import NumberField from "./NumberField";
 import MorphSection from "./MorphSection";
 import SectionCanvas from "./SectionCanvas";
@@ -7,12 +7,17 @@ import { projectToDesign } from "../lib/projectDesign";
 
 const DEFAULT_MORPH_SHAPE: MorphShape = {
   keyframes: [
-    { heightFraction: 0, rotationDeg: 0, easing: "smoothstep", shape: { kind: "superformula", m: 4, a: 1, b: 1, n1: 2, n2: 2, n3: 2 } },
-    { heightFraction: 1, rotationDeg: 0, easing: "smoothstep", shape: { kind: "superformula", m: 5, a: 1, b: 1, n1: 1, n2: 1, n3: 1 } },
+    { heightFraction: 0, rotationDeg: 0, easing: "smoothstep", shape: { kind: "superformula", m: 4, a: 1, b: 1, n1: 2, n2: 2, n3: 2 }, scaleX: 1, scaleY: 1 },
+    { heightFraction: 1, rotationDeg: 0, easing: "smoothstep", shape: { kind: "superformula", m: 5, a: 1, b: 1, n1: 1, n2: 1, n3: 1 }, scaleX: 1, scaleY: 1 },
   ],
   twist: { perTurnDeg: 0 },
   radialWobble: null,
   zWobble: null,
+  heightModulation: null,
+  thetaWarp: null,
+  twistOscillation: null,
+  blendMode: "radius",
+  blendExponent: 1.0,
 };
 
 interface ProfileEditorProps {
@@ -106,6 +111,19 @@ export default function Editor({
   scrubberU,
   onScrubberChange,
 }: EditorProps) {
+  const [selectedKeyframe, setSelectedKeyframe] = useState(0);
+  const [drawMode, setDrawMode] = useState(false);
+
+  const applyDrawnShape = (shape: FourierShape) => {
+    const ms = project.morphShape;
+    if (!ms) return;
+    const keyframes = [...ms.keyframes];
+    const sel = Math.min(Math.max(selectedKeyframe, 0), keyframes.length - 1);
+    keyframes[sel] = { ...keyframes[sel], shape };
+    onChange({ ...project, morphShape: { ...ms, keyframes } });
+    setDrawMode(false);
+  };
+
   const set = (patch: Partial<Project>) => onChange({ ...project, ...patch });
   const setShape = (patch: Partial<Project["shape"]>) => set({ shape: { ...project.shape, ...patch } });
   const setPattern = (patch: Partial<Project["pattern"]>) => set({ pattern: { ...project.pattern, ...patch } });
@@ -152,8 +170,20 @@ export default function Editor({
           <h2>Morph shape</h2>
           {project.morphShape ? (
             <>
-              <SectionCanvas design={morphDesign} u={scrubberU} onHeightChange={onScrubberChange} />
-              <MorphSection morphShape={project.morphShape} onChange={(ms) => set({ morphShape: ms })} />
+              <SectionCanvas
+                design={morphDesign}
+                u={scrubberU}
+                onHeightChange={onScrubberChange}
+                drawMode={drawMode}
+                onDrawModeChange={setDrawMode}
+                onApplyDraw={applyDrawnShape}
+              />
+              <MorphSection
+                morphShape={project.morphShape}
+                selected={selectedKeyframe}
+                onSelectChange={setSelectedKeyframe}
+                onChange={(ms) => set({ morphShape: ms })}
+              />
             </>
           ) : (
             <div className="morph-empty">

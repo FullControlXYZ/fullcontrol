@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 2,
+  "name": "Noise Wobble Vase",
+  "generator": { "id": "morph-mesh", "version": 1 },
+  "shape": {
+    "heightMm": 46,
+    "profile": [
+      { "heightFraction": 0.0, "radiusMm": 26 },
+      { "heightFraction": 1.0, "radiusMm": 26 }
+    ]
+  },
+  "path": {
+    "risePerTurnMm": 1.3,
+    "startAngleDeg": 0,
+    "segmentsPerTurn": 72,
+    "segmentsPerRipple": 6
+  },
+  "extrusion": {
+    "widthMm": 0.45,
+    "heightMm": 0.2,
+    "filamentDiameterMm": 1.75,
+    "printSpeedMmS": 40,
+    "travelSpeedMmS": 120
+  },
+  "morphShape": {
+    "keyframes": [
+      {
+        "heightFraction": 0.0,
+        "rotationDeg": 0.0,
+        "easing": "smoothstep",
+        "shape": { "kind": "superformula", "m": 4, "a": 1, "b": 1, "n1": 2, "n2": 2, "n3": 2 }
+      },
+      {
+        "heightFraction": 1.0,
+        "rotationDeg": 0.0,
+        "easing": "smoothstep",
+        "shape": { "kind": "superformula", "m": 4, "a": 1, "b": 1, "n1": 1.6, "n2": 1.6, "n3": 1.6 }
+      }
+    ],
+    "twist": { "perTurnDeg": 6.0 },
+    "radialWobble": {
+      "amplitudeMm": 2.0,
+      "lobes": 6,
+      "phaseDeg": 0,
+      "perTurnPhaseDeg": 0,
+      "envelope": "constant",
+      "source": "noise",
+      "scale": 2.5,
+      "octaves": 3,
+      "seed": 42
+    },
+    "zWobble": null
+  },
+  "printerProfileId": null,
+  "notes": "Noise wobble vase: seeded fbm displacement (radial, 2.0mm amplitude, scale 2.5, 3 octaves, seed 42) gives organic organic wobble that is identical in preview and export. Print settings are illustrative, not validated — test print first."
+}

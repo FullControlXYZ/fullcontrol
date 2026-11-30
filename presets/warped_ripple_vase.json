@@ -1,0 +1,95 @@
+{
+  "schemaVersion": 2,
+  "name": "Warped Ripple Vase",
+  "generator": {
+    "id": "morph-mesh",
+    "version": 1
+  },
+  "shape": {
+    "heightMm": 44,
+    "profile": [
+      {
+        "heightFraction": 0.0,
+        "radiusMm": 28.0
+      },
+      {
+        "heightFraction": 1.0,
+        "radiusMm": 28.0
+      }
+    ]
+  },
+  "path": {
+    "risePerTurnMm": 1.1,
+    "startAngleDeg": 0,
+    "segmentsPerTurn": 72,
+    "segmentsPerRipple": 6
+  },
+  "extrusion": {
+    "widthMm": 0.45,
+    "heightMm": 0.2,
+    "filamentDiameterMm": 1.75,
+    "printSpeedMmS": 40,
+    "travelSpeedMmS": 120
+  },
+  "printerProfileId": null,
+  "morphShape": {
+    "keyframes": [
+      {
+        "heightFraction": 0.0,
+        "rotationDeg": 0.0,
+        "easing": "smoothstep",
+        "shape": {
+          "kind": "superformula",
+          "m": 5,
+          "a": 1,
+          "b": 1,
+          "n1": 1.5,
+          "n2": 1.5,
+          "n3": 1.5
+        }
+      },
+      {
+        "heightFraction": 1.0,
+        "rotationDeg": 0.0,
+        "easing": "smoothstep",
+        "shape": {
+          "kind": "superformula",
+          "m": 5,
+          "a": 1,
+          "b": 1,
+          "n1": 1.5,
+          "n2": 1.5,
+          "n3": 1.5
+        }
+      }
+    ],
+    "twist": {
+      "perTurnDeg": 5.0
+    },
+    "radialWobble": {
+      "amplitudeMm": 1.2,
+      "lobes": 6,
+      "phaseDeg": 0,
+      "perTurnPhaseDeg": 0,
+      "envelope": "taperIn",
+      "source": "noise",
+      "scale": 2.5,
+      "octaves": 2,
+      "seed": 13
+    },
+    "zWobble": {
+      "amplitudeMm": 0.6,
+      "lobes": 6,
+      "phaseDeg": 0,
+      "perTurnPhaseDeg": 0,
+      "envelope": "constant"
+    },
+    "thetaWarp": {
+      "expression": "0.5*sin(3*theta)"
+    },
+    "heightModulation": {
+      "expression": "0.4*sin(2*theta)*sin(pi*u)"
+    }
+  },
+  "notes": "Warped ripple vase: thetaWarp shears the nozzle path (0.5 rad, 3 lobes), height modulation adds a 0.4 mm ripple that fades in from the base, and seeded noise wobble (taperIn envelope, scale 2.5, 2 octaves, seed 13) gives organic displacement. Print settings are illustrative, not validated \u2014 test print first."
+}

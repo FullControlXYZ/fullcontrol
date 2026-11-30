@@ -4,14 +4,39 @@
  * Radial wobble and z wobble use the same sinusoidal formula (deterministic,
  * seeded by nothing — the formula is fully determined by the project document):
  *
- *   dr / dz = amplitudeMm * sin(lobes * theta + perTurnPhaseDeg * turns + phaseDeg)
+ *   delta = amplitudeMm * envelope(u) * sin(lobes * theta + perTurnPhaseDeg * turns + phaseDeg)
  *
- * where theta is the world path angle (radians) and turns is the continuous
- * turn coordinate. A seeded value-noise utility is provided for future
- * non-sinusoidal generators; it is deterministic across runs and platforms
- * (pure 32-bit integer math) and takes the seed explicitly from its caller.
+ * where theta is the world path angle (radians), turns is the continuous
+ * turn coordinate and u is the height fraction (0 at the bottom, 1 at the top).
+ * The envelope (constant | taperIn | taperOut | bell | sine) scales the
+ * amplitude with height so oscillations fade in/out instead of running
+ * uniformly top to bottom.
+ *
+ * A seeded value-noise utility is provided for future non-sinusoidal generators;
+ * it is deterministic across runs and platforms (pure 32-bit integer math) and
+ * takes the seed explicitly from its caller.
  * No `Math.random()` anywhere in this package.
  */
+
+const ENVELOPES = ["constant", "taperIn", "taperOut", "bell", "sine"] as const;
+
+/**
+ * Envelope factor in [0, 1] applied to the wobble amplitude at height u.
+ * constant: 1.0 (uniform) | taperIn: smoothstep(u) | taperOut: smoothstep(1-u)
+ * bell: sin(pi*u) — peaks mid-height | sine: (1 + sin(2*pi*u)) / 2 — peaks at u=0.25
+ */
+export function envelopeAt(kind: string, u: number): number {
+  const clamped = Math.max(0.0, Math.min(1.0, u));
+  switch (kind) {
+    case "constant": return 1.0;
+    case "taperIn": return smoothstep(clamped);
+    case "taperOut": return smoothstep(1.0 - clamped);
+    case "bell": return Math.sin(Math.PI * clamped);
+    case "sine": return (1.0 + Math.sin(2.0 * Math.PI * clamped)) / 2.0;
+    default:
+      throw new Error(`unknown envelope kind '${kind}' (expected one of ${ENVELOPES.join(", ")})`);
+  }
+}
 
 function wobbleDelta(
   amplitudeMm: number,
@@ -24,6 +49,25 @@ function wobbleDelta(
   return amplitudeMm * Math.sin(lobes * theta + (perTurnPhaseDeg * Math.PI) / 180.0 * turns + (phaseDeg * Math.PI) / 180.0);
 }
 
+function deltaWithEnvelope(
+  amplitudeMm: number,
+  lobes: number,
+  perTurnPhaseDeg: number,
+  phaseDeg: number,
+  theta: number,
+  turns: number,
+  u: number | undefined,
+  envelope: string,
+): number {
+  if (envelope === "constant") {
+    return wobbleDelta(amplitudeMm, lobes, perTurnPhaseDeg, phaseDeg, theta, turns);
+  }
+  if (u === undefined) {
+    throw new Error(`envelope '${envelope}' requires u (height fraction)`);
+  }
+  return wobbleDelta(amplitudeMm * envelopeAt(envelope, u), lobes, perTurnPhaseDeg, phaseDeg, theta, turns);
+}
+
 /** Radial wobble in mm (world-space). */
 export function radialWobbleDr(
   amplitudeMm: number,
@@ -32,8 +76,16 @@ export function radialWobbleDr(
   phaseDeg: number,
   theta: number,
   turns: number,
+  u?: number,
+  envelope: string = "constant",
+  source: string = "sine",
+  scale: number = 1.0,
+  octaves: number = 1,
+  seed: number = 0,
 ): number {
-  return wobbleDelta(amplitudeMm, lobes, perTurnPhaseDeg, phaseDeg, theta, turns);
+  if (source === "noise") return noiseWobbleDelta(amplitudeMm, scale, octaves, seed, theta, turns, u, envelope);
+  if (source !== "sine") throw new Error(`unknown wobble source '${source}' (expected sine | noise)`);
+  return deltaWithEnvelope(amplitudeMm, lobes, perTurnPhaseDeg, phaseDeg, theta, turns, u, envelope);
 }
 
 /** Z wobble in mm (world-space). */
@@ -44,8 +96,51 @@ export function zWobbleDz(
   phaseDeg: number,
   theta: number,
   turns: number,
+  u?: number,
+  envelope: string = "constant",
+  source: string = "sine",
+  scale: number = 1.0,
+  octaves: number = 1,
+  seed: number = 0,
 ): number {
-  return wobbleDelta(amplitudeMm, lobes, perTurnPhaseDeg, phaseDeg, theta, turns);
+  if (source === "noise") return noiseWobbleDelta(amplitudeMm, scale, octaves, seed, theta, turns, u, envelope);
+  if (source !== "sine") throw new Error(`unknown wobble source '${source}' (expected sine | noise)`);
+  return deltaWithEnvelope(amplitudeMm, lobes, perTurnPhaseDeg, phaseDeg, theta, turns, u, envelope);
+}
+
+function noiseWobbleDelta(
+  amplitudeMm: number,
+  scale: number,
+  octaves: number,
+  seed: number,
+  theta: number,
+  turns: number,
+  u: number | undefined,
+  envelope: string,
+): number {
+  let eff: number;
+  if (envelope === "constant") {
+    eff = amplitudeMm;
+  } else {
+    if (u === undefined) throw new Error(`envelope '${envelope}' requires u (height fraction)`);
+    eff = amplitudeMm * envelopeAt(envelope, u);
+  }
+  const n = fbmNoise(scale, octaves, seed, theta, turns, u ?? 0.0);
+  return eff * (2.0 * n - 1.0);
+}
+
+function fbmNoise(scale: number, octaves: number, seed: number, theta: number, turns: number, u: number): number {
+  let n = 0.0;
+  let amp = 1.0;
+  let total = 0.0;
+  let freq = 1.0;
+  for (let i = 0; i < octaves; i++) {
+    n += amp * seededValueNoise3d(theta * scale * freq, turns * scale * freq, u * scale, seed);
+    total += amp;
+    amp *= 0.5;
+    freq *= 2.0;
+  }
+  return n / total;
 }
 
 /** Deterministic 32-bit hash of a 2D integer lattice coordinate. */

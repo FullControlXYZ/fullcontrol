@@ -22,10 +22,11 @@ from __future__ import annotations
 import math
 from typing import Dict, List, Mapping, Sequence, Tuple
 
+from .expr import Expr
 from .morph import KeyframeTrack, track_at
 from .shapes import GeometryError
 from .twist import continuous_twist_deg
-from .wobble import radial_wobble_dr, z_wobble_dz
+from .wobble import envelope_at, radial_wobble_dr, z_wobble_dz
 
 Point3 = Tuple[float, float, float]
 
@@ -106,7 +107,16 @@ def _validate_design(design: Mapping) -> Dict:
         shape = kf.get("shape")
         if not isinstance(shape, Mapping):
             raise GeometryError(f"design: keyframes[{i}].shape must be a mapping")
-        keyframes.append({"heightFraction": frac, "rotationDeg": rotation, "easing": easing, "shape": shape})
+        scale_x = _validate_scale(kf.get("scaleX", 1.0), "scaleX", frac)
+        scale_y = _validate_scale(kf.get("scaleY", 1.0), "scaleY", frac)
+        keyframes.append({"heightFraction": frac, "rotationDeg": rotation, "easing": easing, "shape": shape, "scaleX": scale_x, "scaleY": scale_y})
+    blend_mode = design.get("blendMode", "radius")
+    if not isinstance(blend_mode, str) or blend_mode not in ("radius", "cartesian", "superellipse"):
+        raise GeometryError(f"design: blendMode must be one of [radius, cartesian, superellipse], got {blend_mode!r}")
+    blend_exponent = _require_finite(design.get("blendExponent", 1.0), "blendExponent", "design")
+    if blend_exponent < 1.0 or blend_exponent > 8.0:
+        raise GeometryError(f"design: blendExponent must be in [1.0, 8.0], got {blend_exponent}")
+
     keyframes.sort(key=lambda k: k["heightFraction"])
     kf_fracs = [k["heightFraction"] for k in keyframes]
     for i in range(1, len(kf_fracs)):
@@ -119,6 +129,9 @@ def _validate_design(design: Mapping) -> Dict:
 
     radial_wobble = _validate_wobble(design.get("radialWobble"), "radialWobble")
     z_wobble = _validate_wobble(design.get("zWobble"), "zWobble")
+    height_modulation = _validate_height_modulation(design.get("heightModulation"))
+    theta_warp = _validate_theta_warp(design.get("thetaWarp"))
+    twist_oscillation = _validate_twist_oscillation(design.get("twistOscillation"))
 
     return {
         "heightMm": height,
@@ -131,7 +144,16 @@ def _validate_design(design: Mapping) -> Dict:
         "twistPerTurnDeg": twist_per_turn,
         "radialWobble": radial_wobble,
         "zWobble": z_wobble,
+        "heightModulation": height_modulation,
+        "thetaWarp": theta_warp,
+        "twistOscillation": twist_oscillation,
+        "blendMode": blend_mode,
+        "blendExponent": blend_exponent,
     }
+
+
+_VALID_ENVELOPES = ("constant", "taperIn", "taperOut", "bell", "sine")
+_VALID_SOURCES = ("sine", "noise")
 
 
 def _validate_wobble(value, name):
@@ -147,12 +169,107 @@ def _validate_wobble(value, name):
         raise GeometryError(f"design: {name}.lobes must be >= 0, got {lobes}")
     phase = _require_finite(value.get("phaseDeg", 0.0), "phaseDeg", f"design.{name}")
     per_turn = _require_finite(value.get("perTurnPhaseDeg", 0.0), "perTurnPhaseDeg", f"design.{name}")
+    envelope = value.get("envelope", "constant")
+    if not isinstance(envelope, str) or envelope not in _VALID_ENVELOPES:
+        raise GeometryError(f"design: {name}.envelope must be one of {_VALID_ENVELOPES}, got {envelope!r}")
+    source = value.get("source", "sine")
+    if not isinstance(source, str) or source not in _VALID_SOURCES:
+        raise GeometryError(f"design: {name}.source must be one of {_VALID_SOURCES}, got {source!r}")
+    scale = _require_finite(value.get("scale", 1.0), "scale", f"design.{name}")
+    if scale < 0.1 or scale > 10.0:
+        raise GeometryError(f"design: {name}.scale must be in [0.1, 10.0], got {scale}")
+    octaves = value.get("octaves", 1)
+    if isinstance(octaves, bool) or not isinstance(octaves, int) or octaves < 1 or octaves > 6:
+        raise GeometryError(f"design: {name}.octaves must be an int in [1, 6], got {octaves!r}")
+    seed = value.get("seed", 0)
+    if isinstance(seed, bool) or not isinstance(seed, int) or seed < 0:
+        raise GeometryError(f"design: {name}.seed must be an int >= 0, got {seed!r}")
     return {
         "amplitudeMm": amplitude,
         "lobes": lobes,
         "phaseDeg": phase,
         "perTurnPhaseDeg": per_turn,
+        "envelope": envelope,
+        "source": source,
+        "scale": scale,
+        "octaves": octaves,
+        "seed": seed,
     }
+
+
+def _validate_theta_warp(value):
+    if value is None:
+        return None
+    if not isinstance(value, Mapping):
+        raise GeometryError("design: thetaWarp must be a mapping or null")
+    expression = value.get("expression")
+    if not isinstance(expression, str) or not expression.strip():
+        raise GeometryError("design: thetaWarp.expression must be a non-empty string")
+    try:
+        Expr(expression)
+    except GeometryError as exc:
+        raise GeometryError(f"design: thetaWarp: {exc}") from exc
+    return {"expression": expression}
+
+
+def _validate_scale(value, name, height_fraction):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise GeometryError(f"design: keyframe ({height_fraction:.2f}): {name} must be a number, got {value!r}")
+    v = float(value)
+    if v < 0.1 or v > 3.0:
+        raise GeometryError(f"design: keyframe ({height_fraction:.2f}): {name} must be in [0.1, 3.0], got {v}")
+    return v
+
+
+def _validate_twist_oscillation(value):
+    if value is None:
+        return None
+    if not isinstance(value, Mapping):
+        raise GeometryError("design: twistOscillation must be a mapping or null")
+    amplitude = value.get("amplitudeDeg", value.get("amplitude_deg"))
+    cycles = value.get("cycles")
+    phase = value.get("phaseDeg", value.get("phase_deg", 0.0))
+    for name, v in (("amplitudeDeg", amplitude), ("cycles", cycles), ("phaseDeg", phase)):
+        if isinstance(v, bool) or not isinstance(v, (int, float)):
+            raise GeometryError(f"design: twistOscillation.{name} must be a number, got {v!r}")
+    amplitude = float(amplitude)
+    cycles = float(cycles)
+    phase = float(phase)
+    if amplitude < 0.0 or amplitude > 360.0:
+        raise GeometryError(f"design: twistOscillation.amplitudeDeg must be in [0, 360], got {amplitude}")
+    if cycles < 0.0 or cycles > 20.0:
+        raise GeometryError(f"design: twistOscillation.cycles must be in [0, 20], got {cycles}")
+    if phase < -360.0 or phase > 360.0:
+        raise GeometryError(f"design: twistOscillation.phaseDeg must be in [-360, 360], got {phase}")
+    return {"amplitudeDeg": amplitude, "cycles": cycles, "phaseDeg": phase}
+
+
+def _twist_oscillation_deg(value, u: float) -> float:
+    if value is None:
+        return 0.0
+    return value["amplitudeDeg"] * math.sin(2.0 * math.pi * value["cycles"] * u + math.radians(value["phaseDeg"]))
+
+
+def _validate_height_modulation(value):
+    """Validate the optional height-modulation layer.
+
+    The expression is parsed at design-validation time (once per generation,
+    never per point) and replayed per point by the caller. Returns the
+    validated mapping or None.
+    """
+    if value is None:
+        return None
+    if not isinstance(value, Mapping):
+        raise GeometryError("design: heightModulation must be a mapping or null")
+    expression = value.get("expression")
+    if not isinstance(expression, str) or not expression.strip():
+        raise GeometryError("design: heightModulation.expression must be a non-empty string")
+    # Parse once here to surface errors before any point is generated.
+    try:
+        Expr(expression)
+    except GeometryError as exc:
+        raise GeometryError(f"design: heightModulation: {exc}") from exc
+    return {"expression": expression}
 
 
 def _silhouette_radius_fn(profile: Sequence[Mapping], height_mm: float):
@@ -197,7 +314,13 @@ def generate_points(design: Mapping, resolution: str = "full") -> List[Point3]:
     n_points = math.ceil(d["totalTurns"] * segments_per_turn) + 1
     radius_at = _silhouette_radius_fn(d["profile"], d["heightMm"])
     start_angle_rad = math.radians(d["startAngleDeg"])
-    track = KeyframeTrack(d["keyframes"])
+    track = KeyframeTrack(d["keyframes"], d["blendMode"], d["blendExponent"])
+    height_modulation_expr = None
+    if d["heightModulation"] is not None:
+        height_modulation_expr = Expr(d["heightModulation"]["expression"])
+    theta_warp_expr = None
+    if d["thetaWarp"] is not None:
+        theta_warp_expr = Expr(d["thetaWarp"]["expression"])
 
     points: List[Point3] = []
     for i in range(n_points):
@@ -206,21 +329,37 @@ def generate_points(design: Mapping, resolution: str = "full") -> List[Point3]:
         z = u * d["heightMm"]
         theta = 2.0 * math.pi * t_turn + start_angle_rad
 
-        radial_fn, rotation_deg, _, _ = track.evaluate(u)
-        rotation_total_deg = rotation_deg + continuous_twist_deg(d["twistPerTurnDeg"], t_turn)
-        phi = theta - math.radians(rotation_total_deg)
+        tracked = track.evaluate(u)
+        radial_fn = tracked["radial_fn"]
+        rotation_deg = tracked["rotation_deg"]
+        scale_x = tracked["scale_x"]
+        scale_y = tracked["scale_y"]
+        rotation_total_deg = rotation_deg + continuous_twist_deg(d["twistPerTurnDeg"], t_turn) + _twist_oscillation_deg(d["twistOscillation"], u)
+
+        warp = 0.0
+        if theta_warp_expr is not None:
+            warp = theta_warp_expr.eval({"theta": theta, "u": u, "t": t_turn, "z": z})
+            if not math.isfinite(warp):
+                raise GeometryError(f"theta warp produced a non-finite warp at turn {t_turn:.4f}")
+        theta_w = theta + warp
+        phi = theta_w - math.radians(rotation_total_deg)
 
         r_shape = radial_fn(phi)
         r = radius_at(z) * r_shape
 
         if d["radialWobble"] is not None:
             w = d["radialWobble"]
-            r += radial_wobble_dr(w["amplitudeMm"], w["lobes"], w["perTurnPhaseDeg"], w["phaseDeg"], theta, t_turn)
+            r += radial_wobble_dr(w["amplitudeMm"], w["lobes"], w["perTurnPhaseDeg"], w["phaseDeg"], theta_w, t_turn, u=u, envelope=w["envelope"], source=w["source"], scale=w["scale"], octaves=w["octaves"], seed=w["seed"])
 
         z_out = z
         if d["zWobble"] is not None:
             w = d["zWobble"]
-            z_out = z + z_wobble_dz(w["amplitudeMm"], w["lobes"], w["perTurnPhaseDeg"], w["phaseDeg"], theta, t_turn)
+            z_out = z + z_wobble_dz(w["amplitudeMm"], w["lobes"], w["perTurnPhaseDeg"], w["phaseDeg"], theta_w, t_turn, u=u, envelope=w["envelope"], source=w["source"], scale=w["scale"], octaves=w["octaves"], seed=w["seed"])
+        if height_modulation_expr is not None:
+            dz = height_modulation_expr.eval({"theta": theta_w, "u": u, "t": t_turn, "z": z})
+            if not math.isfinite(dz):
+                raise GeometryError(f"height modulation produced a non-finite dz at turn {t_turn:.4f}")
+            z_out = z_out + dz
 
         if not math.isfinite(r) or r <= 0.0:
             raise GeometryError(
@@ -229,7 +368,7 @@ def generate_points(design: Mapping, resolution: str = "full") -> List[Point3]:
         if not math.isfinite(z_out):
             raise GeometryError(f"non-finite z at turn {t_turn:.4f}")
 
-        points.append((r * math.cos(theta), r * math.sin(theta), z_out))
+        points.append((r * scale_x * math.cos(theta_w), r * scale_y * math.sin(theta_w), z_out))
 
     return points
 
@@ -252,25 +391,50 @@ def section_points(design: Mapping, u: float, samples: int = 128) -> List[Point3
     radius_at = _silhouette_radius_fn(d["profile"], d["heightMm"])
     R = radius_at(z)
 
-    track = KeyframeTrack(d["keyframes"])
-    radial_fn, rotation_deg, _, _ = track.evaluate(u)
-    rotation_total_deg = rotation_deg + continuous_twist_deg(d["twistPerTurnDeg"], t_turn)
+    track = KeyframeTrack(d["keyframes"], d["blendMode"], d["blendExponent"])
+    tracked = track.evaluate(u)
+    radial_fn = tracked["radial_fn"]
+    rotation_deg = tracked["rotation_deg"]
+    scale_x = tracked["scale_x"]
+    scale_y = tracked["scale_y"]
+    rotation_total_deg = rotation_deg + continuous_twist_deg(d["twistPerTurnDeg"], t_turn) + _twist_oscillation_deg(d["twistOscillation"], u)
     rotation_total_rad = math.radians(rotation_total_deg)
+
+    height_modulation_expr = None
+    if d["heightModulation"] is not None:
+        height_modulation_expr = Expr(d["heightModulation"]["expression"])
+    theta_warp_expr = None
+    if d["thetaWarp"] is not None:
+        theta_warp_expr = Expr(d["thetaWarp"]["expression"])
 
     points: List[Point3] = []
     for j in range(samples):
         phi = 2.0 * math.pi * j / samples
         theta_world = phi + rotation_total_rad + start_angle_rad
-        r = R * radial_fn(phi)
+
+        warp = 0.0
+        if theta_warp_expr is not None:
+            warp = theta_warp_expr.eval({"theta": theta_world, "u": u, "t": t_turn, "z": z})
+            if not math.isfinite(warp):
+                raise GeometryError(f"theta warp produced a non-finite warp at section angle {phi}")
+        theta_w = theta_world + warp
+        phi_w = theta_w - rotation_total_rad - start_angle_rad
+
+        r = R * radial_fn(phi_w)
         if d["radialWobble"] is not None:
             w = d["radialWobble"]
-            r += radial_wobble_dr(w["amplitudeMm"], w["lobes"], w["perTurnPhaseDeg"], w["phaseDeg"], theta_world, t_turn)
+            r += radial_wobble_dr(w["amplitudeMm"], w["lobes"], w["perTurnPhaseDeg"], w["phaseDeg"], theta_w, t_turn, u=u, envelope=w["envelope"], source=w["source"], scale=w["scale"], octaves=w["octaves"], seed=w["seed"])
         z_out = z
         if d["zWobble"] is not None:
             w = d["zWobble"]
-            z_out = z + z_wobble_dz(w["amplitudeMm"], w["lobes"], w["perTurnPhaseDeg"], w["phaseDeg"], theta_world, t_turn)
+            z_out = z + z_wobble_dz(w["amplitudeMm"], w["lobes"], w["perTurnPhaseDeg"], w["phaseDeg"], theta_w, t_turn, u=u, envelope=w["envelope"], source=w["source"], scale=w["scale"], octaves=w["octaves"], seed=w["seed"])
+        if height_modulation_expr is not None:
+            dz = height_modulation_expr.eval({"theta": theta_w, "u": u, "t": t_turn, "z": z})
+            if not math.isfinite(dz):
+                raise GeometryError(f"height modulation produced a non-finite dz at section angle {phi}")
+            z_out = z_out + dz
         if not math.isfinite(r) or r <= 0.0:
             raise GeometryError(f"radius collapsed through the axis at section angle {phi}")
-        points.append((r * math.cos(theta_world), r * math.sin(theta_world), z_out))
+        points.append((r * scale_x * math.cos(theta_w), r * scale_y * math.sin(theta_w), z_out))
 
     return points

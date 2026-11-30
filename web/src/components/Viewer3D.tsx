@@ -12,6 +12,10 @@ export interface ViewportToggles {
   colorByHeight: boolean;
   showGrid: boolean;
   showBox: boolean;
+  showSections: boolean;
+  showSilhouette: boolean;
+  showAxes: boolean;
+  autoRotate: boolean;
 }
 
 interface Viewer3DProps {
@@ -61,6 +65,8 @@ export default function Viewer3D({ payload, toggles, resetNonce, design = null, 
   const boxRef = useRef<THREE.Box3Helper | null>(null);
   const pathsGroupRef = useRef<THREE.Group | null>(null);
   const ringsGroupRef = useRef<THREE.Group | null>(null);
+  const silhouetteRef = useRef<THREE.Mesh | null>(null);
+  const axesRef = useRef<THREE.AxesHelper | null>(null);
   const frameBoxRef = useRef<THREE.Box3 | null>(null);
   const prevSizeRef = useRef<THREE.Vector3 | null>(null);
 
@@ -116,6 +122,27 @@ export default function Viewer3D({ payload, toggles, resetNonce, design = null, 
     scene.add(ringsGroup);
     ringsGroupRef.current = ringsGroup;
 
+    // Silhouette envelope: translucent lathe surface built from the design
+    // profile (radiusMm, heightFraction) — shows the intended outer envelope.
+    const silhouette = new THREE.Mesh(
+      new THREE.BufferGeometry(),
+      new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0.13,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }),
+    );
+    silhouette.visible = false;
+    scene.add(silhouette);
+    silhouetteRef.current = silhouette;
+
+    const axes = new THREE.AxesHelper(50);
+    axes.visible = false;
+    scene.add(axes);
+    axesRef.current = axes;
+
     const observer = new ResizeObserver(() => {
       const w = container.clientWidth;
       const h = container.clientHeight;
@@ -140,6 +167,12 @@ export default function Viewer3D({ payload, toggles, resetNonce, design = null, 
       controls.dispose();
       clearGroup(pathsGroup);
       clearGroup(ringsGroup);
+      silhouetteRef.current?.geometry.dispose();
+      (silhouetteRef.current?.material as THREE.Material | undefined)?.dispose();
+      if (axesRef.current) {
+        axesRef.current.geometry.dispose();
+        (axesRef.current.material as THREE.Material | undefined)?.dispose();
+      }
       disposeBox(boxRef.current);
       grid.geometry.dispose();
       (grid.material as THREE.Material).dispose();
@@ -154,6 +187,8 @@ export default function Viewer3D({ payload, toggles, resetNonce, design = null, 
       gridRef.current = null;
       pathsGroupRef.current = null;
       ringsGroupRef.current = null;
+      silhouetteRef.current = null;
+      axesRef.current = null;
       boxRef.current = null;
       frameBoxRef.current = null;
     };
@@ -260,6 +295,24 @@ export default function Viewer3D({ payload, toggles, resetNonce, design = null, 
     if (!ringsGroup) return;
 
     clearGroup(ringsGroup);
+
+    // Silhouette envelope from the design profile (radiusMm, heightFraction).
+    const silhouette = silhouetteRef.current;
+    if (silhouette) {
+      if (!design || !design.profile || design.profile.length < 2) {
+        silhouette.geometry.dispose();
+        silhouette.geometry = new THREE.BufferGeometry();
+      } else {
+        const pts = design.profile
+          .slice()
+          .sort((a, b) => a.heightFraction - b.heightFraction)
+          .map((p) => new THREE.Vector2(Math.max(p.radiusMm, 0.01), p.heightFraction * design.heightMm));
+        const geo = new THREE.LatheGeometry(pts, 48);
+        silhouette.geometry.dispose();
+        silhouette.geometry = geo;
+      }
+    }
+
     if (!design) return;
 
     const ringPoints = (u: number, samples: number): THREE.Vector3[] | null => {
@@ -306,6 +359,11 @@ export default function Viewer3D({ payload, toggles, resetNonce, design = null, 
     }
     if (gridRef.current) gridRef.current.visible = toggles.showGrid;
     if (boxRef.current) boxRef.current.visible = toggles.showBox;
+    if (ringsGroupRef.current) ringsGroupRef.current.visible = toggles.showSections;
+    if (silhouetteRef.current) silhouetteRef.current.visible = toggles.showSilhouette;
+    if (axesRef.current) axesRef.current.visible = toggles.showAxes;
+    const controls = controlsRef.current;
+    if (controls) controls.autoRotate = toggles.autoRotate;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [toggles]);
 

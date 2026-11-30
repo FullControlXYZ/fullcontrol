@@ -210,13 +210,16 @@ Proven, with tests:
 
 ## Morph-mesh model (data only)
 
-The morph-mesh generator interpolated the section as a radial function of
+The morph-mesh generator interpolates the section as a radial function of
 height. Per turn coordinate `t_turn`: `theta = 2π·t_turn + startAngle`,
 `z = (t_turn/total_turns)·heightMm`, keyframe track at `u = t_turn/total_turns`
-gives the interpolated section (radial fn + rotationDeg, easing on the
-bracketing segment), `rotation_total = keyframeRotation + twistPerTurnDeg·t_turn`,
-`phi = theta − rotation_total`, `r = R(z)·section_r(phi) + radialWobble`,
-`z_out = z + zWobble`. Silhouette `R(z)` is linear interpolation of the profile.
+gives the interpolated section (radial fn + rotationDeg + scaleX/scaleY,
+easing on the bracketing segment), `rotation_total = keyframeRotation +
+twistPerTurnDeg·t_turn + twistOscillation(u)`, `phi = theta − rotation_total`,
+`theta_w = theta + thetaWarp(u)` (warped path angle), `r = R(z)·section_r(phi_w)
++ radialWobble(theta_w)`, `z_out = z + zWobble(theta_w) + heightModulation(theta_w, u, t, z)`.
+The section is then placed at `(r·scaleX·cos(theta_w), r·scaleY·sin(theta_w), z_out)`.
+Silhouette `R(z)` is linear interpolation of the profile.
 
 - **Shapes are star-shaped radial functions** — interpolation is convex
   interpolation of radial functions (exact, cheap). The pointwise `morph()`
@@ -227,15 +230,80 @@ bracketing segment), `rotation_total = keyframeRotation + twistPerTurnDeg·t_tur
 - **Feature alignment**: the second shape's phase is shifted so its
   maximum-radius feature matches the first shape's maximum-radius feature
   (documented refinement over the plan's max-curvature alignment —
-  deterministic for all three shape kinds).
+  deterministic for all four shape kinds). Cartesian blend mode deliberately
+  ignores the alignment.
+- **Blend modes** (`MorphShape.blendMode`, default "radius"): `radius` —
+  feature-aligned linear blend of radii (unchanged); `cartesian` — pointwise
+  interpolation of the cartesian loops with NO feature alignment (peaks sweep
+  during the morph); `superellipse` — weighted L-norm
+  `r = ((1−t)·r1^k + t·r2^k)^(1/k)`, k = `blendExponent` (1.0..8.0), giving
+  metaball-like bulging between very different shapes (k=1 ≡ radius blend).
+- **Anisotropic scale** (`MorphKeyframe.scaleX/scaleY`, default 1.0, range
+  [0.1, 3.0]) — interpolated with the easing like rotation, applied AFTER the
+  morph: circles become ellipses.
+- **Theta warp** (`MorphShape.thetaWarp`, optional `{expression}`) —
+  `warp_rad = f(theta, u, t, z)` added to the world path angle; the nozzle is
+  placed at the warped angle (wobble, z wobble and the shape sampling all use
+  the warped angle). Blocking validation: |warp| < π/2 per sample over a
+  65×64 grid — keeps point order sane; the offending sample is named.
+- **Twist oscillation** (`MorphShape.twistOscillation`, optional
+  `{amplitudeDeg, cycles, phaseDeg}`) — rotation oscillates along the height:
+  `amplitudeDeg·sin(2π·cycles·u + phaseDeg)`, added to the interpolated
+  rotation and the continuous twist. Bounds: amplitude [0, 360]°, cycles
+  [0, 20], phase [−360, 360]°.
+- **Noise-source wobble** (`WobbleParams.source: "sine" | "noise"`) — the
+  sine path (default) is unchanged; the noise path replaces the sinusoidal
+  displacement with a fractional-octave seeded value noise over a 3D field
+  `(theta, turns, u)` — smooth, organic and deterministic given
+  `(scale, octaves, seed)`, so preview and export agree. Bounds: scale
+  [0.1, 10.0], octaves 1..6, seed >= 0.
+- **Expression shapes** (`MorphShape.keyframes[].shape.kind: "expression"`) —
+  `r(theta) = f(theta)` evaluated by a safe expression engine (tokenizer +
+  recursive-descent parser + tree-walking evaluator; never `eval`). Grammar
+  and limits are identical in Python and TypeScript.
+- **Height modulation** (`MorphShape.heightModulation`, optional
+  `{expression}`) — `dz_mm = f(theta, u, t, z)` ADDED to the base z (same safe
+  expression engine). Blocking when the result pushes z outside
+  `[−budget, heightMm+budget]` (budget = zWobble amplitude, 0 if none); amber
+  warning when z dips non-monotonically within a turn.
+- **Envelopes** — wobble amplitude scales with height: `constant` (default),
+  `taperIn`, `taperOut`, `bell`, `sine`. Non-constant envelopes require u;
+  callers pass the height fraction.
 - **Polygon normalization**: sharp polygons are normalized so the mean
   radius over a full turn is 1.0 (apothem `2π/(sides·2·ln(sec(π/sides)+tan(π/sides)))`);
   corner radius is in shape units (mm at unit scale).
-- **Wobble is sinusoidal** (deterministic, no seed needed — the formula is
-  fully determined by the project document). A seeded value-noise utility is
-  provided for future generators; it is deliberately not wired into the
-  pipeline, and the schema has no `seed` field.
 - **Z wobble is amber-warned**, not print-validated: amplitude vs layer height
   is checked and flagged; it is a proposed model until physically test-printed.
 - **Print settings are illustrative** — the presets carry
   "test print first" notes; the diagnostics are heuristics, never verdicts.
+
+## Roadmap (non-goals — not built)
+
+Recorded for future phases, with printability risks called out. None of this
+is built; it is documented so the limits of the current model are explicit.
+
+- **Curved centerline** — a helical/curved spine instead of the fixed
+  vertical axis. Printability risk: the silhouette envelope `R(z)` and the
+  rise-per-turn model assume a vertical axis; a curved spine needs a new
+  parameterization (arc-length along the spine) and a re-validation of the
+  wobble/theta-warp/height-modulation layer semantics.
+- **Supershape 3D** — 3D/super-shape section sweeps with a third dimension.
+  Printability risk: the 3D print path is still a 2.5D toolpath; true 3D
+  lattice work needs a new generator, not a shape kind.
+- **Multi-shell / concentric walls** — nested toolpaths (outer shell + inner
+  shell). Printability risk: wall thickness and nozzle clearance are physical
+  constraints that need a new print-ability validator, not a shape tweak.
+- **Lattice / weave generator** — parametric lattice/weave toolpaths (seeded
+  noise wobble provides the deterministic displacement primitive).
+  Printability risk: lattice/weave toolpaths are a different generator —
+  new schema, new diagnostics (cell size, strut width, nozzle clearance);
+  not a morph-mesh feature.
+- **Printer-state tools** — live printer state monitoring, job control, state
+  machines. Printability risk: out of scope for the geometry core; needs
+  FullControl/P2S integration work, not geometry.
+- **Non-star-shaped sections** — the pointwise `morph()` primitive is
+  implemented and tested for non-star-shaped loops, but the pipeline does not
+  use it (see the morph-mesh model section). Printability risk: sections
+  with self-intersections can produce toolpaths that slice through themselves.
+- **P2S packaging** — `.gcode.3mf` packaging is deferred (bare G-code only,
+  as noted in Known simplifications).

@@ -7,12 +7,15 @@
  * middle keyframes are clamped between their neighbours.
  */
 
-import { useMemo, useRef, useState } from "react";
-import type { EasingName, FourierShape, FourierHarmonic, MorphKeyframe, MorphShape, PolygonShape, ShapeBlock, SuperformulaShape, WobbleParams } from "../types";
+import { useMemo, useRef } from "react";
+import type { EasingName, ExpressionShape, FourierShape, FourierHarmonic, HeightModulation, MorphKeyframe, MorphShape, PolygonShape, ShapeBlock, SuperformulaShape, ThetaWarp, TwistOscillation, WobbleEnvelope, WobbleParams } from "../types";
 import NumberField from "./NumberField";
+import ExpressionParamEditor from "./ExpressionParamEditor";
 
 interface MorphSectionProps {
   morphShape: MorphShape;
+  selected: number;
+  onSelectChange: (index: number) => void;
   onChange: (morphShape: MorphShape) => void;
 }
 
@@ -32,11 +35,13 @@ function defaultShape(kind: ShapeBlock["kind"]): ShapeBlock {
       return { kind: "fourier", baseRadiusMm: 1, harmonics: [{ k: 3, amplitudeMm: 0.2, phaseDeg: 0 }] };
     case "polygon":
       return { kind: "polygon", sides: 5, cornerRadiusMm: 0 };
+    case "expression":
+      return { kind: "expression", expression: "2 + 0.5*sin(3*theta)" };
   }
 }
 
-export default function MorphSection({ morphShape, onChange }: MorphSectionProps) {
-  const [selected, setSelected] = useState(0);
+export default function MorphSection({ morphShape, selected, onSelectChange, onChange }: MorphSectionProps) {
+  const setSelected = onSelectChange;
   const svgRef = useRef<SVGSVGElement>(null);
   const draggingRef = useRef(false);
 
@@ -89,6 +94,8 @@ export default function MorphSection({ morphShape, onChange }: MorphSectionProps
       rotationDeg: selKf.rotationDeg,
       easing: "smoothstep",
       shape: JSON.parse(JSON.stringify(selKf.shape)) as ShapeBlock,
+      scaleX: selKf.scaleX ?? 1.0,
+      scaleY: selKf.scaleY ?? 1.0,
     };
     const insertIndex = insertBeforeLast ? sel : sel + 1;
     next.splice(insertIndex, 0, newKeyframe);
@@ -137,11 +144,64 @@ export default function MorphSection({ morphShape, onChange }: MorphSectionProps
     onChange({ ...morphShape, [which]: { ...current, ...patch } });
   };
 
+  // Toggles preserve the user's previous settings — toggling off keeps them in
+  // a ref, re-enabling restores them instead of resetting to defaults.
+  const savedRadialWobble = useRef<WobbleParams | null>(null);
+  const savedZWobble = useRef<WobbleParams | null>(null);
+  const savedHeightModulation = useRef<HeightModulation | null>(null);
+  const savedThetaWarp = useRef<ThetaWarp | null>(null);
+  const savedTwistOscillation = useRef<TwistOscillation | null>(null);
+
   const toggleWobble = (which: "radialWobble" | "zWobble", enabled: boolean) => {
-    onChange({
-      ...morphShape,
-      [which]: enabled ? { amplitudeMm: 0.5, lobes: 6, phaseDeg: 0, perTurnPhaseDeg: 0 } : null,
-    });
+    const saved = which === "radialWobble" ? savedRadialWobble : savedZWobble;
+    if (enabled) {
+      onChange({ ...morphShape, [which]: saved.current ?? { amplitudeMm: 0.5, lobes: 6, phaseDeg: 0, perTurnPhaseDeg: 0, envelope: "constant" } });
+    } else {
+      saved.current = morphShape[which];
+      onChange({ ...morphShape, [which]: null });
+    }
+  };
+
+  const toggleHeightModulation = (enabled: boolean) => {
+    if (enabled) {
+      onChange({ ...morphShape, heightModulation: savedHeightModulation.current ?? { expression: "0.4*sin(4*theta)*sin(pi*u)" } });
+    } else {
+      savedHeightModulation.current = morphShape.heightModulation;
+      onChange({ ...morphShape, heightModulation: null });
+    }
+  };
+
+  const updateHeightModulation = (patch: Partial<HeightModulation>) => {
+    const current = morphShape.heightModulation ?? { expression: "" };
+    onChange({ ...morphShape, heightModulation: { ...current, ...patch } });
+  };
+
+  const toggleThetaWarp = (enabled: boolean) => {
+    if (enabled) {
+      onChange({ ...morphShape, thetaWarp: savedThetaWarp.current ?? { expression: "0.5*sin(3*theta)" } });
+    } else {
+      savedThetaWarp.current = morphShape.thetaWarp;
+      onChange({ ...morphShape, thetaWarp: null });
+    }
+  };
+
+  const updateThetaWarp = (patch: Partial<ThetaWarp>) => {
+    const current = morphShape.thetaWarp ?? { expression: "" };
+    onChange({ ...morphShape, thetaWarp: { ...current, ...patch } });
+  };
+
+  const toggleTwistOscillation = (enabled: boolean) => {
+    if (enabled) {
+      onChange({ ...morphShape, twistOscillation: savedTwistOscillation.current ?? { amplitudeDeg: 20, cycles: 2, phaseDeg: 0 } });
+    } else {
+      savedTwistOscillation.current = morphShape.twistOscillation;
+      onChange({ ...morphShape, twistOscillation: null });
+    }
+  };
+
+  const updateTwistOscillation = (patch: Partial<TwistOscillation>) => {
+    const current = morphShape.twistOscillation ?? { amplitudeDeg: 20, cycles: 2, phaseDeg: 0 };
+    onChange({ ...morphShape, twistOscillation: { ...current, ...patch } });
   };
 
   // --- timeline drag ---
@@ -230,7 +290,24 @@ export default function MorphSection({ morphShape, onChange }: MorphSectionProps
           unit="°"
           onChange={(v) => updateKeyframe(sel, { rotationDeg: v })}
         />
+        <NumberField
+          label="Scale X"
+          value={kf.scaleX ?? 1.0}
+          min={0.1}
+          max={3.0}
+          step={0.05}
+          onChange={(v) => updateKeyframe(sel, { scaleX: v })}
+        />
+        <NumberField
+          label="Scale Y"
+          value={kf.scaleY ?? 1.0}
+          min={0.1}
+          max={3.0}
+          step={0.05}
+          onChange={(v) => updateKeyframe(sel, { scaleY: v })}
+        />
       </div>
+      <p className="hint">Scale X/Y stretch the section along x and y after the morph — a circle becomes an ellipse.</p>
       <label className="field">
         <span className="field-label">Easing (segment → next keyframe)</span>
         <select value={kf.easing} onChange={(e) => updateKeyframe(sel, { easing: e.target.value as EasingName })}>
@@ -247,6 +324,7 @@ export default function MorphSection({ morphShape, onChange }: MorphSectionProps
           <option value="superformula">Superformula</option>
           <option value="fourier">Fourier</option>
           <option value="polygon">Polygon</option>
+          <option value="expression">Expression</option>
         </select>
       </label>
 
@@ -302,6 +380,15 @@ export default function MorphSection({ morphShape, onChange }: MorphSectionProps
         </div>
       )}
 
+      {kf.shape.kind === "expression" && (
+        <div className="shape-editor">
+          <ExpressionParamEditor
+            value={(kf.shape as ExpressionShape).expression}
+            onChange={(v) => updateShape({ expression: v })}
+          />
+        </div>
+      )}
+
       {/* --- keyframe add/remove --- */}
       <div className="button-row">
         <button type="button" className="ghost-btn" onClick={addKeyframe} disabled={keyframes.length >= 32}>
@@ -344,6 +431,36 @@ export default function MorphSection({ morphShape, onChange }: MorphSectionProps
               <NumberField label="Phase" value={morphShape.radialWobble.phaseDeg} min={-360} max={360} step={1} unit="°" onChange={(v) => updateWobble("radialWobble", { phaseDeg: v })} />
               <NumberField label="Per-turn phase" value={morphShape.radialWobble.perTurnPhaseDeg} min={-360} max={360} step={1} unit="°" onChange={(v) => updateWobble("radialWobble", { perTurnPhaseDeg: v })} />
             </div>
+            <label className="field">
+              <span className="field-label">Envelope</span>
+              <select
+                value={morphShape.radialWobble.envelope ?? "constant"}
+                onChange={(e) => updateWobble("radialWobble", { envelope: e.target.value as WobbleEnvelope })}
+              >
+                <option value="constant">Constant (uniform)</option>
+                <option value="taperIn">Taper in (fade in from bottom)</option>
+                <option value="taperOut">Taper out (fade out toward top)</option>
+                <option value="bell">Bell (peaks mid-height)</option>
+                <option value="sine">Sine (peaks at 25% height)</option>
+              </select>
+            </label>
+            <label className="field">
+              <span className="field-label">Source</span>
+              <select
+                value={morphShape.radialWobble.source ?? "sine"}
+                onChange={(e) => updateWobble("radialWobble", { source: e.target.value as "sine" | "noise" })}
+              >
+                <option value="sine">Sine</option>
+                <option value="noise">Noise (seeded)</option>
+              </select>
+            </label>
+            {(morphShape.radialWobble.source ?? "sine") === "noise" && (
+              <div className="field-row">
+                <NumberField label="Scale" value={morphShape.radialWobble.scale ?? 1.0} min={0.1} max={10} step={0.1} onChange={(v) => updateWobble("radialWobble", { scale: v })} />
+                <NumberField label="Octaves" value={morphShape.radialWobble.octaves ?? 1} min={1} max={6} step={1} onChange={(v) => updateWobble("radialWobble", { octaves: v })} />
+                <NumberField label="Seed" value={morphShape.radialWobble.seed ?? 0} min={0} max={99999} step={1} onChange={(v) => updateWobble("radialWobble", { seed: v })} />
+              </div>
+            )}
           </>
         )}
       </div>
@@ -364,6 +481,117 @@ export default function MorphSection({ morphShape, onChange }: MorphSectionProps
               <NumberField label="Phase" value={morphShape.zWobble.phaseDeg} min={-360} max={360} step={1} unit="°" onChange={(v) => updateWobble("zWobble", { phaseDeg: v })} />
               <NumberField label="Per-turn phase" value={morphShape.zWobble.perTurnPhaseDeg} min={-360} max={360} step={1} unit="°" onChange={(v) => updateWobble("zWobble", { perTurnPhaseDeg: v })} />
             </div>
+            <label className="field">
+              <span className="field-label">Envelope</span>
+              <select
+                value={morphShape.zWobble.envelope ?? "constant"}
+                onChange={(e) => updateWobble("zWobble", { envelope: e.target.value as WobbleEnvelope })}
+              >
+                <option value="constant">Constant (uniform)</option>
+                <option value="taperIn">Taper in (fade in from bottom)</option>
+                <option value="taperOut">Taper out (fade out toward top)</option>
+                <option value="bell">Bell (peaks mid-height)</option>
+                <option value="sine">Sine (peaks at 25% height)</option>
+              </select>
+            </label>
+            <label className="field">
+              <span className="field-label">Source</span>
+              <select
+                value={morphShape.zWobble.source ?? "sine"}
+                onChange={(e) => updateWobble("zWobble", { source: e.target.value as "sine" | "noise" })}
+              >
+                <option value="sine">Sine</option>
+                <option value="noise">Noise (seeded)</option>
+              </select>
+            </label>
+            {(morphShape.zWobble.source ?? "sine") === "noise" && (
+              <div className="field-row">
+                <NumberField label="Scale" value={morphShape.zWobble.scale ?? 1.0} min={0.1} max={10} step={0.1} onChange={(v) => updateWobble("zWobble", { scale: v })} />
+                <NumberField label="Octaves" value={morphShape.zWobble.octaves ?? 1} min={1} max={6} step={1} onChange={(v) => updateWobble("zWobble", { octaves: v })} />
+                <NumberField label="Seed" value={morphShape.zWobble.seed ?? 0} min={0} max={99999} step={1} onChange={(v) => updateWobble("zWobble", { seed: v })} />
+              </div>
+            )}
+          </>
+        )}
+      </div>
+
+      {/* --- morph blend mode --- */}
+      <div className="wobble-block">
+        <label className="field">
+          <span className="field-label">Blend mode</span>
+          <select
+            value={morphShape.blendMode ?? "radius"}
+            onChange={(e) => onChange({ ...morphShape, blendMode: e.target.value as "radius" | "cartesian" | "superellipse" })}
+          >
+            <option value="radius">Radius (linear blend)</option>
+            <option value="cartesian">Cartesian (pointwise, no alignment)</option>
+            <option value="superellipse">Superellipse (metaball bulge)</option>
+          </select>
+        </label>
+        {(morphShape.blendMode ?? "radius") === "superellipse" && (
+          <div className="field-row">
+            <NumberField label="Exponent k" value={morphShape.blendExponent ?? 1.0} min={1} max={8} step={0.5} onChange={(v) => onChange({ ...morphShape, blendExponent: v })} />
+          </div>
+        )}
+        {(morphShape.blendMode ?? "radius") === "cartesian" && (
+          <p className="hint">Pointwise cartesian interpolation — no feature alignment, so the peaks sweep during the morph.</p>
+        )}
+        {(morphShape.blendMode ?? "radius") === "superellipse" && (
+          <p className="hint">r = ((1-t)*r1^k + t*r2^k)^(1/k) — higher k bulges the radius beyond both shapes (metaball look).</p>
+        )}
+      </div>
+
+      {/* --- twist oscillation --- */}
+      <div className="wobble-block">
+        <label className="wobble-toggle">
+          <input type="checkbox" checked={morphShape.twistOscillation !== null} onChange={(e) => toggleTwistOscillation(e.target.checked)} />
+          <span>Twist oscillation</span>
+        </label>
+        {morphShape.twistOscillation && (
+          <div className="field-row">
+            <NumberField label="Amplitude" value={morphShape.twistOscillation.amplitudeDeg} min={0} max={360} step={1} unit="°" onChange={(v) => updateTwistOscillation({ amplitudeDeg: v })} />
+            <NumberField label="Cycles" value={morphShape.twistOscillation.cycles} min={0} max={20} step={0.5} onChange={(v) => updateTwistOscillation({ cycles: v })} />
+            <NumberField label="Phase" value={morphShape.twistOscillation.phaseDeg} min={-360} max={360} step={1} unit="°" onChange={(v) => updateTwistOscillation({ phaseDeg: v })} />
+          </div>
+        )}
+      </div>
+
+      {/* --- theta warp --- */}
+      <div className="wobble-block">
+        <label className="wobble-toggle">
+          <input type="checkbox" checked={morphShape.thetaWarp !== null} onChange={(e) => toggleThetaWarp(e.target.checked)} />
+          <span>Theta warp (expression)</span>
+        </label>
+        {morphShape.thetaWarp && (
+          <>
+            <ExpressionParamEditor
+              value={morphShape.thetaWarp.expression}
+              onChange={(v) => updateThetaWarp({ expression: v })}
+            />
+            <p className="expression-hint">
+              warp_rad = f(theta, u, t, z) ADDED to the world path angle — shears the nozzle around the section.
+              Blocking when |warp| exceeds pi/2.
+            </p>
+          </>
+        )}
+      </div>
+
+      {/* --- height modulation --- */}
+      <div className="wobble-block">
+        <label className="wobble-toggle">
+          <input type="checkbox" checked={morphShape.heightModulation !== null} onChange={(e) => toggleHeightModulation(e.target.checked)} />
+          <span>Height modulation (expression)</span>
+        </label>
+        {morphShape.heightModulation && (
+          <>
+            <ExpressionParamEditor
+              value={morphShape.heightModulation.expression}
+              onChange={(v) => updateHeightModulation({ expression: v })}
+            />
+            <p className="expression-hint">
+              dz_mm = f(theta, u, t, z) added to the base z. Blocking when z leaves [0, heightMm];
+              amber warning when z is non-monotonic within a turn.
+            </p>
           </>
         )}
       </div>

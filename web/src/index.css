@@ -458,3 +458,49 @@ body {
   line-height: 1.5;
   margin: 0;
 }
+
+/* --- expression editor --- */
+.expression-editor { display: flex; flex-direction: column; gap: 6px; }
+.expression-vars { display: flex; gap: 4px; flex-wrap: wrap; }
+.expression-vars .var-btn { font-family: ui-monospace, monospace; font-size: 11px; padding: 3px 8px; }
+.expression-textarea {
+  width: 100%;
+  min-height: 64px;
+  resize: vertical;
+  background: #0d1424;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  padding: 8px 10px;
+  outline: none;
+}
+.expression-textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.15); }
+.expression-textarea.invalid { border-color: var(--error); }
+.expression-error {
+  margin: 0;
+  font-size: 11px;
+  color: var(--error);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  font-family: ui-monospace, monospace;
+}
+.expression-hint { margin: 0; font-size: 10px; color: var(--muted); }
+.expression-help { font-size: 11px; color: var(--muted); }
+.expression-help summary { cursor: pointer; color: var(--accent); }
+.expression-help-list { list-style: none; padding: 0; margin: 6px 0 4px; display: flex; flex-direction: column; gap: 3px; }
+.expression-help-list li { display: flex; gap: 8px; align-items: baseline; }
+.expression-help-list code { color: var(--accent); font-family: ui-monospace, monospace; white-space: nowrap; }
+.expression-help-note { font-size: 10px; line-height: 1.5; margin: 4px 0 0; }
+.expression-help-note code { color: var(--muted); font-family: ui-monospace, monospace; }
+
+/* --- section canvas draw mode --- */
+.draw-btn.active { border-color: var(--accent); color: var(--accent); }
+.section-canvas-svg.draw-mode { cursor: crosshair; touch-action: none; }
+.section-drawn { fill: rgba(34, 211, 238, 0.12); stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 3 2; }
+.section-fitted { fill: rgba(74, 222, 128, 0.10); stroke: #4ade80; stroke-width: 2; }
+.section-draw-dot { fill: var(--accent); stroke: #0d1424; stroke-width: 1; }
+.draw-panel { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.draw-panel .field-row { margin: 0; }

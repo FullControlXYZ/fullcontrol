@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 2,
+  "name": "Phase Drift Vase",
+  "generator": {
+    "id": "morph-mesh",
+    "version": 1
+  },
+  "shape": {
+    "heightMm": 44,
+    "profile": [
+      {
+        "heightFraction": 0.0,
+        "radiusMm": 28.0
+      },
+      {
+        "heightFraction": 1.0,
+        "radiusMm": 28.0
+      }
+    ]
+  },
+  "path": {
+    "risePerTurnMm": 1.2,
+    "startAngleDeg": 0,
+    "segmentsPerTurn": 72,
+    "segmentsPerRipple": 6
+  },
+  "extrusion": {
+    "widthMm": 0.45,
+    "heightMm": 0.2,
+    "filamentDiameterMm": 1.75,
+    "printSpeedMmS": 40,
+    "travelSpeedMmS": 120
+  },
+  "printerProfileId": null,
+  "morphShape": {
+    "keyframes": [
+      {
+        "heightFraction": 0.0,
+        "rotationDeg": 0.0,
+        "easing": "smoothstep",
+        "shape": {
+          "kind": "superformula",
+          "m": 4,
+          "a": 1,
+          "b": 1,
+          "n1": 2,
+          "n2": 2,
+          "n3": 2
+        }
+      },
+      {
+        "heightFraction": 1.0,
+        "rotationDeg": 0.0,
+        "easing": "smoothstep",
+        "shape": {
+          "kind": "fourier",
+          "baseRadiusMm": 1.0,
+          "harmonics": [
+            {
+              "k": 3,
+              "amplitudeMm": 0.45,
+              "phaseDeg": 40.0
+            },
+            {
+              "k": 2,
+              "amplitudeMm": 0.25,
+              "phaseDeg": 110.0
+            }
+          ]
+        }
+      }
+    ],
+    "twist": {
+      "perTurnDeg": 7.0
+    },
+    "radialWobble": null,
+    "zWobble": null,
+    "blendMode": "cartesian"
+  },
+  "notes": "Phase drift vase: cartesian blend mode morphs between a circle and a phase-offset fourier shape with NO feature alignment, so the three-lobed feature sweeps around the section during the morph. Print settings are illustrative, not validated \u2014 test print first."
+}

@@ -127,8 +127,32 @@ class PolygonShape(CamelModel):
     corner_radius_mm: float = Field(default=0.0, ge=0.0, le=50.0)
 
 
+class ExpressionShape(CamelModel):
+    """Star-shaped section defined by a safe expression of the section angle.
+
+    The expression is a radial function r(theta) — see
+    services/api/app/geometry/expr.py for the grammar, variables and limits.
+    It is evaluated at u=0, t=0, z=0 (the shape is static; u/t/z exist in the
+    grammar for the height-modulation and theta-warp layers). Never eval.
+    """
+
+    kind: Literal["expression"]
+    expression: str = Field(min_length=1, max_length=512)
+
+    @field_validator("expression")
+    @classmethod
+    def validate_expression_parses(cls, value):
+        from app.geometry.expr import Expr
+        from app.geometry.shapes import GeometryError
+        try:
+            Expr(value)
+        except GeometryError as exc:
+            raise ValueError(f"invalid expression: {exc}") from exc
+        return value
+
+
 ShapeBlock = Annotated[
-    Union[SuperformulaShape, FourierShape, PolygonShape],
+    Union[SuperformulaShape, FourierShape, PolygonShape, ExpressionShape],
     Field(discriminator="kind"),
 ]
 
@@ -137,12 +161,18 @@ EasingName = Literal["linear", "smoothstep", "ease_in", "ease_out", "hold"]
 
 class MorphKeyframe(CamelModel):
     """One keyframe of the morph track. The easing stored here governs the
-    segment from this keyframe to the next."""
+    segment from this keyframe to the next.
+
+    scaleX/scaleY (default 1.0, range [0.1, 3.0]) are applied after the morph:
+    the section is stretched along x and y — circles become ellipses.
+    """
 
     height_fraction: float = Field(ge=0.0, le=1.0)
     rotation_deg: float = Field(default=0.0, ge=-3600.0, le=3600.0)
     easing: EasingName = Field(default="smoothstep")
     shape: ShapeBlock
+    scale_x: float = Field(default=1.0, ge=0.1, le=3.0)
+    scale_y: float = Field(default=1.0, ge=0.1, le=3.0)
 
 
 class TwistParams(CamelModel):
@@ -150,15 +180,87 @@ class TwistParams(CamelModel):
 
 
 class WobbleParams(CamelModel):
-    """Sinusoidal wobble, same formula for radial and z wobble:
+    """Sinusoidal or noise-source wobble, same formula for radial and z wobble:
 
-        delta = amplitudeMm * sin(lobes * theta + perTurnPhaseDeg * turns + phaseDeg)
+        sine (default): delta = amplitudeMm * envelope(u) * sin(lobes * theta + perTurnPhaseDeg * turns + phaseDeg)
+        noise: delta = amplitudeMm * envelope(u) * (2*fbm(theta, turns, u) - 1)
+
+    where fbm is a fractional-octave seeded value noise over a 3D field. The
+    noise path is deterministic given (scale, octaves, seed), so preview and
+    export agree. The envelope scales the amplitude with height so oscillations
+    fade in/out instead of running uniformly top to bottom
+    (constant | taperIn | taperOut | bell | sine).
     """
 
     amplitude_mm: float = Field(ge=0.0, le=100.0)
     lobes: float = Field(ge=0.0, le=500.0)
     phase_deg: float = Field(default=0.0, ge=-360.0, le=360.0)
     per_turn_phase_deg: float = Field(default=0.0, ge=-360.0, le=360.0)
+    envelope: Literal["constant", "taperIn", "taperOut", "bell", "sine"] = "constant"
+    source: Literal["sine", "noise"] = "sine"
+    scale: float = Field(default=1.0, ge=0.1, le=10.0)
+    octaves: int = Field(default=1, ge=1, le=6)
+    seed: int = Field(default=0, ge=0)
+
+
+class HeightModulation(CamelModel):
+    """Expression-based z displacement, ADDED to the base z.
+
+    Evaluated per point as dz_mm = f(theta, u, t, z) with theta the world path
+    angle (radians), u the height fraction (0..1), t the turn number and z the
+    base height in mm. Parsed once per generation; never eval'd. The simple
+    zWobble layer stays the fast knob — heightModulation is the power layer.
+    """
+
+    expression: str = Field(min_length=1, max_length=512)
+
+    @field_validator("expression")
+    @classmethod
+    def validate_expression_parses(cls, value):
+        from app.geometry.expr import Expr
+        from app.geometry.shapes import GeometryError
+        try:
+            Expr(value)
+        except GeometryError as exc:
+            raise ValueError(f"invalid heightModulation expression: {exc}") from exc
+        return value
+
+
+class ThetaWarp(CamelModel):
+    """Expression-based angle warp, ADDED to the world path angle.
+
+    Evaluated per point as warp_rad = f(theta, u, t, z) with theta the world
+    path angle (radians), u the height fraction (0..1), t the turn number and z
+    the base height in mm. The nozzle is then placed at theta + warp_rad, which
+    shears the toolpath around the section (swirl/shear effects impossible
+    with radial wobble alone). Parsed once per generation; never eval'd.
+    """
+
+    expression: str = Field(min_length=1, max_length=512)
+
+    @field_validator("expression")
+    @classmethod
+    def validate_expression_parses(cls, value):
+        from app.geometry.expr import Expr
+        from app.geometry.shapes import GeometryError
+        try:
+            Expr(value)
+        except GeometryError as exc:
+            raise ValueError(f"invalid thetaWarp expression: {exc}") from exc
+        return value
+
+
+class TwistOscillation(CamelModel):
+    """Twist oscillation: rotation oscillates along the height.
+
+    oscillation_deg(u) = amplitudeDeg * sin(2*pi*cycles*u + phaseDeg)
+    ADDED to the interpolated keyframe rotation and the continuous twist, so
+    the section twists/untwists along the height — an organic, non-rigid feel.
+    """
+
+    amplitude_deg: float = Field(ge=0.0, le=360.0)
+    cycles: float = Field(ge=0.0, le=20.0)
+    phase_deg: float = Field(default=0.0, ge=-360.0, le=360.0)
 
 
 class MorphShape(CamelModel):
@@ -168,6 +270,11 @@ class MorphShape(CamelModel):
     twist: TwistParams = Field(default_factory=TwistParams)
     radial_wobble: WobbleParams | None = None
     z_wobble: WobbleParams | None = None
+    height_modulation: HeightModulation | None = None
+    theta_warp: ThetaWarp | None = None
+    twist_oscillation: TwistOscillation | None = None
+    blend_mode: Literal["radius", "cartesian", "superellipse"] = "radius"
+    blend_exponent: float = Field(default=1.0, ge=1.0, le=8.0)
 
     @model_validator(mode="after")
     def validate_keyframe_track(self):

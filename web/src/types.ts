@@ -67,13 +67,21 @@ export interface PolygonShape {
   cornerRadiusMm: number;
 }
 
-export type ShapeBlock = SuperformulaShape | FourierShape | PolygonShape;
+export interface ExpressionShape {
+  kind: "expression";
+  /** Safe expression of the section angle — see expr.ts for the grammar. Never eval. */
+  expression: string;
+}
+
+export type ShapeBlock = SuperformulaShape | FourierShape | PolygonShape | ExpressionShape;
 
 export interface MorphKeyframe {
   heightFraction: number;
   rotationDeg: number;
   easing: EasingName;
   shape: ShapeBlock;
+  scaleX: number;
+  scaleY: number;
 }
 
 export interface TwistParams {
@@ -85,6 +93,35 @@ export interface WobbleParams {
   lobes: number;
   phaseDeg: number;
   perTurnPhaseDeg: number;
+  /** Envelope applied to the amplitude with height: constant (default) | taperIn | taperOut | bell | sine */
+  envelope?: WobbleEnvelope;
+  /** Source of the displacement: sine (default) | noise (seeded value noise) */
+  source?: "sine" | "noise";
+  /** Noise frequency scale (noise source only) */
+  scale?: number;
+  /** Fractional-octave count for the noise source (1..6) */
+  octaves?: number;
+  /** Seed for the noise source (deterministic) */
+  seed?: number;
+}
+
+export type WobbleEnvelope = "constant" | "taperIn" | "taperOut" | "bell" | "sine";
+
+export interface HeightModulation {
+  /** Safe expression evaluated as dz_mm = f(theta, u, t, z) — ADDED to the base z. */
+  expression: string;
+}
+
+export interface ThetaWarp {
+  /** Safe expression evaluated as warp_rad = f(theta, u, t, z) — ADDED to the world path angle. */
+  expression: string;
+}
+
+export interface TwistOscillation {
+  /** Rotation oscillates along the height: amplitudeDeg * sin(2*pi*cycles*u + phaseDeg). */
+  amplitudeDeg: number;
+  cycles: number;
+  phaseDeg: number;
 }
 
 export interface MorphShape {
@@ -92,6 +129,11 @@ export interface MorphShape {
   twist: TwistParams;
   radialWobble: WobbleParams | null;
   zWobble: WobbleParams | null;
+  heightModulation: HeightModulation | null;
+  thetaWarp: ThetaWarp | null;
+  twistOscillation: TwistOscillation | null;
+  blendMode: "radius" | "cartesian" | "superellipse";
+  blendExponent: number;
 }
 
 export interface Project {

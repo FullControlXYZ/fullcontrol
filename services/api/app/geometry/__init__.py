@@ -8,7 +8,7 @@ algorithm and is proven equivalent by the shared golden vectors in
 tests/fixtures/golden.
 """
 
-from .shapes import GeometryError, fourier, polygon, superformula
+from .shapes import GeometryError, expression, fourier, polygon, superformula, validate_expression_shape
 from .section import align_start_angle, resample_arc_length, sample
 from .morph import easing_fn, evaluate_track, morph
 from .twist import apply_rotation, continuous_twist_deg
@@ -17,6 +17,8 @@ from .pipeline import generate_points, section_points
 
 __all__ = [
     "GeometryError",
+    "expression",
+    "validate_expression_shape",
     "fourier",
     "polygon",
     "superformula",

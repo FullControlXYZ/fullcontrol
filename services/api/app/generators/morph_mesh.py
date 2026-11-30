@@ -34,11 +34,15 @@ from app.geometry.morph import KeyframeTrack
 from app.geometry.twist import continuous_twist_deg
 from app.geometry.wobble import radial_wobble_dr
 from app.schemas.project import (
+    ExpressionShape,
     FourierShape,
+    HeightModulation,
     PolygonShape,
     Project,
     SuperformulaShape,
+    ThetaWarp,
 )
+from app.geometry.shapes import validate_expression_shape
 
 
 class MorphMeshGenerator:
@@ -51,6 +55,30 @@ class MorphMeshGenerator:
         if ms is None:
             errors.append("morph-mesh requires a morphShape block")
             return errors
+
+        # Expression shapes: parse + 256-theta finite/positive check (blocking).
+        for i, kf in enumerate(ms.keyframes):
+            if isinstance(kf.shape, ExpressionShape):
+                try:
+                    validate_expression_shape({"kind": "expression", "expression": kf.shape.expression})
+                except GeometryError as exc:
+                    errors.append(f"keyframe {i} ({kf.height_fraction:.2f}): {exc}")
+
+        # Height modulation: dz must keep z within [0, heightMm] (plus the
+        # z-wobble budget) — blocking, with the offending sample named.
+        if ms.height_modulation is not None:
+            try:
+                _check_height_modulation(project, ms)
+            except GeometryError as exc:
+                errors.append(str(exc))
+
+        # Theta warp: |warp| must stay < pi/2 per sample — blocking, with the
+        # offending sample named.
+        if ms.theta_warp is not None:
+            try:
+                _check_theta_warp(project, ms)
+            except GeometryError as exc:
+                errors.append(str(exc))
 
         # Radius collapse (cheap pre-check): sample the section at several
         # heights and verify the radius never drives the path through the axis.
@@ -107,12 +135,19 @@ def _project_to_design(project: Project) -> Mapping:
                 "rotationDeg": kf.rotation_deg,
                 "easing": kf.easing,
                 "shape": shape_to_plain_dict(kf.shape),
+                "scaleX": kf.scale_x,
+                "scaleY": kf.scale_y,
             }
             for kf in ms.keyframes
         ],
         "twistPerTurnDeg": ms.twist.per_turn_deg,
         "radialWobble": _wobble_to_dict(ms.radial_wobble),
         "zWobble": _wobble_to_dict(ms.z_wobble),
+        "heightModulation": _height_modulation_to_dict(ms.height_modulation),
+        "thetaWarp": _theta_warp_to_dict(ms.theta_warp),
+        "twistOscillation": _twist_oscillation_to_dict(ms.twist_oscillation),
+        "blendMode": ms.blend_mode,
+        "blendExponent": ms.blend_exponent,
     }
 
 
@@ -138,6 +173,11 @@ def shape_to_plain_dict(shape) -> Mapping:
             "sides": shape.sides,
             "cornerRadiusMm": shape.corner_radius_mm,
         }
+    if isinstance(shape, ExpressionShape):
+        return {
+            "kind": "expression",
+            "expression": shape.expression,
+        }
     raise GenerationError([f"unsupported shape kind: {type(shape).__name__}"])
 
 
@@ -149,7 +189,61 @@ def _wobble_to_dict(wobble) -> Mapping | None:
         "lobes": wobble.lobes,
         "phaseDeg": wobble.phase_deg,
         "perTurnPhaseDeg": wobble.per_turn_phase_deg,
+        "envelope": wobble.envelope,
+        "source": wobble.source,
+        "scale": wobble.scale,
+        "octaves": wobble.octaves,
+        "seed": wobble.seed,
     }
+
+
+def _twist_oscillation_to_dict(osc) -> Mapping | None:
+    if osc is None:
+        return None
+    return {"amplitudeDeg": osc.amplitude_deg, "cycles": osc.cycles, "phaseDeg": osc.phase_deg}
+
+
+def _theta_warp_to_dict(warp) -> Mapping | None:
+    if warp is None:
+        return None
+    return {"expression": warp.expression}
+
+
+def _height_modulation_to_dict(modulation) -> Mapping | None:
+    if modulation is None:
+        return None
+    return {"expression": modulation.expression}
+
+
+def _check_theta_warp(project: Project, ms) -> None:
+    """Blocking check: the warp must stay within pi/2 at every sample so the
+    toolpath keeps point order. Sampled over a theta x u grid; the offending
+    sample is named."""
+    from app.geometry.expr import Expr
+
+    height = project.shape.height_mm
+    expr = Expr(ms.theta_warp.expression)
+    t_total = height / project.path.rise_per_turn_mm
+    limit = math.pi / 2.0
+    for u_i in range(65):
+        u = u_i / 64.0
+        z_base = u * height
+        t_turn = u * t_total
+        for theta_i in range(64):
+            theta = 2.0 * math.pi * theta_i / 64.0
+            try:
+                warp = expr.eval({"theta": theta, "u": u, "t": t_turn, "z": z_base})
+            except GeometryError as exc:
+                raise GeometryError(
+                    f"theta warp: evaluation failed at u={u:.3f} theta={theta:.3f}: {exc}"
+                ) from exc
+            if not math.isfinite(warp):
+                raise GeometryError(f"theta warp: non-finite warp at u={u:.3f} theta={theta:.3f}")
+            if abs(warp) >= limit:
+                raise GeometryError(
+                    f"theta warp: |warp| ({abs(warp):.3f} rad) exceeds pi/2 at u={u:.3f} theta={theta:.3f} — "
+                    f"the toolpath would loop back on itself"
+                )
 
 
 def _check_radius_collapse(project: Project, ms) -> None:
@@ -176,7 +270,7 @@ def _check_radius_collapse(project: Project, ms) -> None:
         return radii[-1]
 
     start_angle_rad = math.radians(project.path.start_angle_deg)
-    track = KeyframeTrack(design["keyframes"])
+    track = KeyframeTrack(design["keyframes"], design.get("blendMode", "radius"), design.get("blendExponent", 1.0))
     min_radius = math.inf
     n_z_samples = 33
     n_theta_samples = 64
@@ -185,7 +279,9 @@ def _check_radius_collapse(project: Project, ms) -> None:
         t_turn = u * total_turns
         z = u * height
         theta = 2.0 * math.pi * t_turn + start_angle_rad
-        radial_fn, rotation_deg, _, _ = track.evaluate(u)
+        tracked = track.evaluate(u)
+        radial_fn = tracked["radial_fn"]
+        rotation_deg = tracked["rotation_deg"]
         rotation_total_deg = rotation_deg + continuous_twist_deg(ms.twist.per_turn_deg, t_turn)
         R = radius_at(z)
         for j in range(n_theta_samples):
@@ -195,7 +291,7 @@ def _check_radius_collapse(project: Project, ms) -> None:
             r = R * radial_fn(phi)
             if ms.radial_wobble is not None:
                 w = ms.radial_wobble
-                r += radial_wobble_dr(w.amplitude_mm, w.lobes, w.per_turn_phase_deg, w.phase_deg, theta_world, t_turn)
+                r += radial_wobble_dr(w.amplitude_mm, w.lobes, w.per_turn_phase_deg, w.phase_deg, theta_world, t_turn, u=u, envelope=w.envelope, source=w.source, scale=w.scale, octaves=w.octaves, seed=w.seed)
             if r < min_radius:
                 min_radius = r
 
@@ -206,3 +302,39 @@ def _check_radius_collapse(project: Project, ms) -> None:
             f"silhouette + shape + wobble drive the path through the axis "
             f"(minimum radius {min_radius:.3f} mm)"
         )
+
+
+def _check_height_modulation(project: Project, ms) -> None:
+    """Blocking check: dz must keep z within [0, heightMm] (plus the z-wobble
+    budget). Sampled over a theta x u grid; the offending sample is named."""
+    from app.geometry.expr import Expr
+
+    height = project.shape.height_mm
+    wobble_budget = ms.z_wobble.amplitude_mm if ms.z_wobble is not None else 0.0
+    expr = Expr(ms.height_modulation.expression)
+    t_total = height / project.path.rise_per_turn_mm
+    for u_i in range(65):
+        u = u_i / 64.0
+        z_base = u * height
+        t_turn = u * t_total
+        for theta_i in range(64):
+            theta = 2.0 * math.pi * theta_i / 64.0
+            try:
+                dz = expr.eval({"theta": theta, "u": u, "t": t_turn, "z": z_base})
+            except GeometryError as exc:
+                raise GeometryError(
+                    f"height modulation: evaluation failed at u={u:.3f} theta={theta:.3f}: {exc}"
+                ) from exc
+            if not math.isfinite(dz):
+                raise GeometryError(f"height modulation: non-finite dz at u={u:.3f} theta={theta:.3f}")
+            z_out = z_base + dz
+            if z_out < -wobble_budget:
+                raise GeometryError(
+                    f"height modulation: dz ({dz:.3f} mm) pushes z below 0 at u={u:.3f} theta={theta:.3f} "
+                    f"(z={z_out:.3f} mm, budget {wobble_budget:.3f} mm)"
+                )
+            if z_out > height + wobble_budget:
+                raise GeometryError(
+                    f"height modulation: dz ({dz:.3f} mm) pushes z above heightMm ({height:.3f} mm) at "
+                    f"u={u:.3f} theta={theta:.3f} (z={z_out:.3f} mm, budget {wobble_budget:.3f} mm)"
+                )
