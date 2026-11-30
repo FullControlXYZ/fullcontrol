@@ -340,7 +340,40 @@ def _twist_oscillation_vase():
     }
 
 
+def _anisotropic_scale_vase():
+    return {
+        "id": "anisotropic_scale_vase",
+        "description": "Anisotropic scale: circle morphs into an ellipse (scaleX 1.5, scaleY 0.6)",
+        "resolution": "full",
+        "design": {
+            "heightMm": 12.0,
+            "profile": [
+                {"heightFraction": 0.0, "radiusMm": 8.0},
+                {"heightFraction": 1.0, "radiusMm": 8.0},
+            ],
+            "risePerTurnMm": 1.5,
+            "startAngleDeg": 0.0,
+            "segmentsPerTurn": 48,
+            "keyframes": [
+                {"heightFraction": 0.0, "rotationDeg": 0.0, "easing": "smoothstep",
+                 "shape": {"kind": "superformula", "m": 4, "a": 1, "b": 1, "n1": 2, "n2": 2, "n3": 2},
+                 "scaleX": 1.0, "scaleY": 1.0},
+                {"heightFraction": 1.0, "rotationDeg": 0.0, "easing": "smoothstep",
+                 "shape": {"kind": "superformula", "m": 4, "a": 1, "b": 1, "n1": 2, "n2": 2, "n3": 2},
+                 "scaleX": 1.5, "scaleY": 0.6},
+            ],
+            "twistPerTurnDeg": 4.0,
+            "radialWobble": None,
+            "zWobble": None,
+            "heightModulation": None,
+            "thetaWarp": None,
+            "twistOscillation": None,
+        },
+    }
+
+
 FIXTURES = [
+    _anisotropic_scale_vase(),
     _twist_oscillation_vase(),
     _theta_warp_vase(),
     _circle_to_star(),

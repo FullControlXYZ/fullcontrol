@@ -25,6 +25,8 @@ export function projectToDesign(project: Project): MorphDesign | null {
       rotationDeg: kf.rotationDeg,
       easing: kf.easing,
       shape: kf.shape,
+      scaleX: kf.scaleX ?? 1.0,
+      scaleY: kf.scaleY ?? 1.0,
     })),
     twistPerTurnDeg: ms.twist?.perTurnDeg ?? 0,
     radialWobble: ms.radialWobble

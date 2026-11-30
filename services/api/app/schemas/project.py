@@ -161,12 +161,18 @@ EasingName = Literal["linear", "smoothstep", "ease_in", "ease_out", "hold"]
 
 class MorphKeyframe(CamelModel):
     """One keyframe of the morph track. The easing stored here governs the
-    segment from this keyframe to the next."""
+    segment from this keyframe to the next.
+
+    scaleX/scaleY (default 1.0, range [0.1, 3.0]) are applied after the morph:
+    the section is stretched along x and y — circles become ellipses.
+    """
 
     height_fraction: float = Field(ge=0.0, le=1.0)
     rotation_deg: float = Field(default=0.0, ge=-3600.0, le=3600.0)
     easing: EasingName = Field(default="smoothstep")
     shape: ShapeBlock
+    scale_x: float = Field(default=1.0, ge=0.1, le=3.0)
+    scale_y: float = Field(default=1.0, ge=0.1, le=3.0)
 
 
 class TwistParams(CamelModel):

@@ -110,21 +110,39 @@ class KeyframeTrack:
                 "delta": delta,
                 "rotation_a": kf_a.get("rotationDeg", 0.0),
                 "rotation_b": kf_b.get("rotationDeg", 0.0),
+                "scale_x_a": float(kf_a.get("scaleX", 1.0)),
+                "scale_x_b": float(kf_b.get("scaleX", 1.0)),
+                "scale_y_a": float(kf_a.get("scaleY", 1.0)),
+                "scale_y_b": float(kf_b.get("scaleY", 1.0)),
                 "h0": kf_a["heightFraction"],
                 "h1": kf_b["heightFraction"],
                 "easing": kf_a.get("easing", "smoothstep"),
             })
 
     def evaluate(self, u: float):
-        """Returns (radial_fn, rotation_deg, segment_index, eased_t)."""
+        """Returns {radial_fn, rotation_deg, scale_x, scale_y, segment_index, eased_t}."""
         u = max(0.0, min(1.0, u))
         keyframes = self.keyframes
         if u <= keyframes[0]["heightFraction"]:
             seg = self._segments[0]
-            return seg["r_a"], seg["rotation_a"], 0, 0.0
+            return {
+                "radial_fn": seg["r_a"],
+                "rotation_deg": seg["rotation_a"],
+                "scale_x": seg["scale_x_a"],
+                "scale_y": seg["scale_y_a"],
+                "segment_index": 0,
+                "eased_t": 0.0,
+            }
         if u >= keyframes[-1]["heightFraction"]:
             seg = self._segments[-1]
-            return seg["r_b"], seg["rotation_b"], len(self._segments) - 1, 1.0
+            return {
+                "radial_fn": seg["r_b"],
+                "rotation_deg": seg["rotation_b"],
+                "scale_x": seg["scale_x_b"],
+                "scale_y": seg["scale_y_b"],
+                "segment_index": len(self._segments) - 1,
+                "eased_t": 1.0,
+            }
         for i, seg in enumerate(self._segments):
             h0, h1 = seg["h0"], seg["h1"]
             if h0 <= u < h1:
@@ -138,15 +156,31 @@ class KeyframeTrack:
                     return r_a(phi) + (r_b(phi - delta) - r_a(phi)) * eased_t
 
                 rotation_deg = seg["rotation_a"] + (seg["rotation_b"] - seg["rotation_a"]) * eased_t
-                return radial, rotation_deg, i, eased_t
+                scale_x = seg["scale_x_a"] + (seg["scale_x_b"] - seg["scale_x_a"]) * eased_t
+                scale_y = seg["scale_y_a"] + (seg["scale_y_b"] - seg["scale_y_a"]) * eased_t
+                return {
+                    "radial_fn": radial,
+                    "rotation_deg": rotation_deg,
+                    "scale_x": scale_x,
+                    "scale_y": scale_y,
+                    "segment_index": i,
+                    "eased_t": eased_t,
+                }
         seg = self._segments[-1]
-        return seg["r_b"], seg["rotation_b"], len(self._segments) - 1, 1.0
+        return {
+            "radial_fn": seg["r_b"],
+            "rotation_deg": seg["rotation_b"],
+            "scale_x": seg["scale_x_b"],
+            "scale_y": seg["scale_y_b"],
+            "segment_index": len(self._segments) - 1,
+            "eased_t": 1.0,
+        }
 
 
-def track_at(keyframes: Sequence[Mapping], u: float) -> Tuple[Callable[[float], float], float, int, float]:
-    """Radial function + rotationDeg of the interpolated section at height u.
+def track_at(keyframes: Sequence[Mapping], u: float):
+    """Radial function + rotationDeg + scaleX/scaleY of the interpolated section.
 
-    Returns (radial_fn, rotation_deg, segment_index, eased_t).
+    Returns {radial_fn, rotation_deg, scale_x, scale_y, segment_index, eased_t}.
     """
     return KeyframeTrack(keyframes).evaluate(u)
 
@@ -173,15 +207,23 @@ def evaluate_track(keyframes: Sequence[Mapping], u: float, samples: int = 256) -
     """
     if samples < 3:
         raise ValueError("evaluate_track: samples must be >= 3")
-    radial, rotation_deg, segment_index, eased_t = track_at(keyframes, u)
+    tracked = track_at(keyframes, u)
+    radial = tracked["radial_fn"]
+    rotation_deg = tracked["rotation_deg"]
+    scale_x = tracked["scale_x"]
+    scale_y = tracked["scale_y"]
+    segment_index = tracked["segment_index"]
+    eased_t = tracked["eased_t"]
     section: List[Point2] = []
     for i in range(samples):
         theta = 2.0 * math.pi * i / samples
         r = radial(theta)
-        section.append((r * math.cos(theta), r * math.sin(theta)))
+        section.append((r * scale_x * math.cos(theta), r * scale_y * math.sin(theta)))
     return {
         "section": section,
         "segmentIndex": segment_index,
         "easedT": eased_t,
         "rotationDeg": rotation_deg,
+        "scaleX": scale_x,
+        "scaleY": scale_y,
     }

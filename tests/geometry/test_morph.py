@@ -60,13 +60,13 @@ def test_track_at_clamps_outside_range():
         {"heightFraction": 0.0, "rotationDeg": 0.0, "easing": "linear", "shape": _circle_shape()},
         {"heightFraction": 1.0, "rotationDeg": 30.0, "easing": "linear", "shape": _star_shape()},
     ]
-    r_fn, rot, segment, eased = track_at(keyframes, -0.5)
-    assert eased == 0.0
-    assert rot == 0.0
-    assert segment == 0
-    r_fn, rot, segment, eased = track_at(keyframes, 1.5)
-    assert eased == 1.0
-    assert rot == 30.0
+    tracked = track_at(keyframes, -0.5)
+    assert tracked["eased_t"] == 0.0
+    assert tracked["rotation_deg"] == 0.0
+    assert tracked["segment_index"] == 0
+    tracked = track_at(keyframes, 1.5)
+    assert tracked["eased_t"] == 1.0
+    assert tracked["rotation_deg"] == 30.0
 
 
 def test_track_at_interpolates_midpoint():
@@ -74,11 +74,11 @@ def test_track_at_interpolates_midpoint():
         {"heightFraction": 0.0, "rotationDeg": 0.0, "easing": "linear", "shape": _circle_shape()},
         {"heightFraction": 1.0, "rotationDeg": 40.0, "easing": "linear", "shape": _star_shape()},
     ]
-    radial, rot, segment, eased = track_at(keyframes, 0.5)
-    assert eased == pytest.approx(0.5, abs=1e-12)
-    assert rot == pytest.approx(20.0, abs=1e-12)
+    tracked = track_at(keyframes, 0.5)
+    assert tracked["eased_t"] == pytest.approx(0.5, abs=1e-12)
+    assert tracked["rotation_deg"] == pytest.approx(20.0, abs=1e-12)
     # Circle-to-star at midpoint: radius between 1 and the star's minimum.
-    r = radial(math.pi / 5)  # dip angle of the 5-pointed star
+    r = tracked["radial_fn"](math.pi / 5)  # dip angle of the 5-pointed star
     assert 0.7 < r < 1.0
 
 
@@ -87,8 +87,8 @@ def test_track_at_hold_easing():
         {"heightFraction": 0.0, "rotationDeg": 0.0, "easing": "hold", "shape": _circle_shape()},
         {"heightFraction": 1.0, "rotationDeg": 0.0, "easing": "hold", "shape": _star_shape()},
     ]
-    _, _, _, eased = track_at(keyframes, 0.99)
-    assert eased == 0.0
+    tracked = track_at(keyframes, 0.99)
+    assert tracked["eased_t"] == 0.0
 
 
 def test_evaluate_track_returns_section_and_metadata():

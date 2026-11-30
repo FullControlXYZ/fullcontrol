@@ -80,6 +80,8 @@ export interface MorphKeyframe {
   rotationDeg: number;
   easing: EasingName;
   shape: ShapeBlock;
+  scaleX: number;
+  scaleY: number;
 }
 
 export interface TwistParams {

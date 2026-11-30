@@ -94,6 +94,8 @@ export default function MorphSection({ morphShape, selected, onSelectChange, onC
       rotationDeg: selKf.rotationDeg,
       easing: "smoothstep",
       shape: JSON.parse(JSON.stringify(selKf.shape)) as ShapeBlock,
+      scaleX: selKf.scaleX ?? 1.0,
+      scaleY: selKf.scaleY ?? 1.0,
     };
     const insertIndex = insertBeforeLast ? sel : sel + 1;
     next.splice(insertIndex, 0, newKeyframe);
@@ -271,7 +273,24 @@ export default function MorphSection({ morphShape, selected, onSelectChange, onC
           unit="°"
           onChange={(v) => updateKeyframe(sel, { rotationDeg: v })}
         />
+        <NumberField
+          label="Scale X"
+          value={kf.scaleX ?? 1.0}
+          min={0.1}
+          max={3.0}
+          step={0.05}
+          onChange={(v) => updateKeyframe(sel, { scaleX: v })}
+        />
+        <NumberField
+          label="Scale Y"
+          value={kf.scaleY ?? 1.0}
+          min={0.1}
+          max={3.0}
+          step={0.05}
+          onChange={(v) => updateKeyframe(sel, { scaleY: v })}
+        />
       </div>
+      <p className="hint">Scale X/Y stretch the section along x and y after the morph — a circle becomes an ellipse.</p>
       <label className="field">
         <span className="field-label">Easing (segment → next keyframe)</span>
         <select value={kf.easing} onChange={(e) => updateKeyframe(sel, { easing: e.target.value as EasingName })}>

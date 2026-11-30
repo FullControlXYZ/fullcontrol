@@ -135,6 +135,8 @@ def _project_to_design(project: Project) -> Mapping:
                 "rotationDeg": kf.rotation_deg,
                 "easing": kf.easing,
                 "shape": shape_to_plain_dict(kf.shape),
+                "scaleX": kf.scale_x,
+                "scaleY": kf.scale_y,
             }
             for kf in ms.keyframes
         ],
@@ -271,7 +273,9 @@ def _check_radius_collapse(project: Project, ms) -> None:
         t_turn = u * total_turns
         z = u * height
         theta = 2.0 * math.pi * t_turn + start_angle_rad
-        radial_fn, rotation_deg, _, _ = track.evaluate(u)
+        tracked = track.evaluate(u)
+        radial_fn = tracked["radial_fn"]
+        rotation_deg = tracked["rotation_deg"]
         rotation_total_deg = rotation_deg + continuous_twist_deg(ms.twist.per_turn_deg, t_turn)
         R = radius_at(z)
         for j in range(n_theta_samples):

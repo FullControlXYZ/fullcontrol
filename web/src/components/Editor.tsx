@@ -7,8 +7,8 @@ import { projectToDesign } from "../lib/projectDesign";
 
 const DEFAULT_MORPH_SHAPE: MorphShape = {
   keyframes: [
-    { heightFraction: 0, rotationDeg: 0, easing: "smoothstep", shape: { kind: "superformula", m: 4, a: 1, b: 1, n1: 2, n2: 2, n3: 2 } },
-    { heightFraction: 1, rotationDeg: 0, easing: "smoothstep", shape: { kind: "superformula", m: 5, a: 1, b: 1, n1: 1, n2: 1, n3: 1 } },
+    { heightFraction: 0, rotationDeg: 0, easing: "smoothstep", shape: { kind: "superformula", m: 4, a: 1, b: 1, n1: 2, n2: 2, n3: 2 }, scaleX: 1, scaleY: 1 },
+    { heightFraction: 1, rotationDeg: 0, easing: "smoothstep", shape: { kind: "superformula", m: 5, a: 1, b: 1, n1: 1, n2: 1, n3: 1 }, scaleX: 1, scaleY: 1 },
   ],
   twist: { perTurnDeg: 0 },
   radialWobble: null,

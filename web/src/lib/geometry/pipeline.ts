@@ -135,7 +135,9 @@ function validateDesign(design: MorphDesign) {
       throw new GeometryError(`design: keyframes[${i}].easing must be one of [linear, smoothstep, ease_in, ease_out, hold], got ${String(easing)}`);
     }
     if (!kf.shape || typeof kf.shape !== "object") throw new GeometryError(`design: keyframes[${i}].shape must be a mapping`);
-    keyframes.push({ heightFraction: frac, rotationDeg: rotation, easing, shape: kf.shape });
+    const scaleX = validateScale(kf.scaleX ?? 1.0, "scaleX", frac);
+    const scaleY = validateScale(kf.scaleY ?? 1.0, "scaleY", frac);
+    keyframes.push({ heightFraction: frac, rotationDeg: rotation, easing, shape: kf.shape, scaleX, scaleY });
   }
   keyframes.sort((a, b) => a.heightFraction - b.heightFraction);
   for (let i = 1; i < keyframes.length; i++) {
@@ -222,6 +224,16 @@ function twistOscillationDeg(value: TwistOscillationDesign | null, u: number): n
   return value.amplitudeDeg * Math.sin(2.0 * Math.PI * value.cycles * u + (value.phaseDeg * Math.PI) / 180.0);
 }
 
+function validateScale(value: unknown, name: string, heightFraction: number): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    throw new GeometryError(`design: keyframe (${heightFraction.toFixed(2)}): ${name} must be a number, got ${String(value)}`);
+  }
+  if (value < 0.1 || value > 3.0) {
+    throw new GeometryError(`design: keyframe (${heightFraction.toFixed(2)}): ${name} must be in [0.1, 3.0], got ${value}`);
+  }
+  return value;
+}
+
 function validateThetaWarp(value: ThetaWarpDesign | null | undefined): ThetaWarpDesign | null {
   if (value === null || value === undefined) return null;
   if (typeof value !== "object") throw new GeometryError("design: thetaWarp must be a mapping or null");
@@ -302,7 +314,7 @@ export function generatePoints(design: MorphDesign, resolution: "full" | "draft"
     const z = u * d.heightMm;
     const theta = 2.0 * Math.PI * tTurn + startAngleRad;
 
-    const { radialFn, rotationDeg } = track.evaluate(u);
+    const { radialFn, rotationDeg, scaleX, scaleY } = track.evaluate(u);
     const rotationTotalDeg = rotationDeg + continuousTwistDeg(d.twistPerTurnDeg, tTurn) + twistOscillationDeg(d.twistOscillation, u);
 
     let warp = 0.0;
@@ -343,7 +355,7 @@ export function generatePoints(design: MorphDesign, resolution: "full" | "draft"
       throw new GeometryError(`non-finite z at turn ${tTurn.toFixed(4)}`);
     }
 
-    points.push([r * Math.cos(thetaW), r * Math.sin(thetaW), zOut]);
+    points.push([r * scaleX * Math.cos(thetaW), r * scaleY * Math.sin(thetaW), zOut]);
   }
 
   return points;
@@ -362,7 +374,7 @@ export function sectionPoints(design: MorphDesign, u: number, samples: number = 
   const R = radiusAt(z);
 
   const track = new KeyframeTrack(d.keyframes);
-  const { radialFn, rotationDeg } = track.evaluate(clamped);
+  const { radialFn, rotationDeg, scaleX, scaleY } = track.evaluate(clamped);
   const rotationTotalDeg = rotationDeg + continuousTwistDeg(d.twistPerTurnDeg, tTurn) + twistOscillationDeg(d.twistOscillation, clamped);
   const rotationTotalRad = (rotationTotalDeg * Math.PI) / 180.0;
 
@@ -404,7 +416,7 @@ export function sectionPoints(design: MorphDesign, u: number, samples: number = 
     if (!Number.isFinite(r) || r <= 0.0) {
       throw new GeometryError(`radius collapsed through the axis at section angle ${phi}`);
     }
-    points.push([r * Math.cos(thetaW), r * Math.sin(thetaW), zOut]);
+    points.push([r * scaleX * Math.cos(thetaW), r * scaleY * Math.sin(thetaW), zOut]);
   }
 
   return points;

@@ -107,7 +107,9 @@ def _validate_design(design: Mapping) -> Dict:
         shape = kf.get("shape")
         if not isinstance(shape, Mapping):
             raise GeometryError(f"design: keyframes[{i}].shape must be a mapping")
-        keyframes.append({"heightFraction": frac, "rotationDeg": rotation, "easing": easing, "shape": shape})
+        scale_x = _validate_scale(kf.get("scaleX", 1.0), "scaleX", frac)
+        scale_y = _validate_scale(kf.get("scaleY", 1.0), "scaleY", frac)
+        keyframes.append({"heightFraction": frac, "rotationDeg": rotation, "easing": easing, "shape": shape, "scaleX": scale_x, "scaleY": scale_y})
     keyframes.sort(key=lambda k: k["heightFraction"])
     kf_fracs = [k["heightFraction"] for k in keyframes]
     for i in range(1, len(kf_fracs)):
@@ -182,6 +184,15 @@ def _validate_theta_warp(value):
     except GeometryError as exc:
         raise GeometryError(f"design: thetaWarp: {exc}") from exc
     return {"expression": expression}
+
+
+def _validate_scale(value, name, height_fraction):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise GeometryError(f"design: keyframe ({height_fraction:.2f}): {name} must be a number, got {value!r}")
+    v = float(value)
+    if v < 0.1 or v > 3.0:
+        raise GeometryError(f"design: keyframe ({height_fraction:.2f}): {name} must be in [0.1, 3.0], got {v}")
+    return v
 
 
 def _validate_twist_oscillation(value):
@@ -292,7 +303,11 @@ def generate_points(design: Mapping, resolution: str = "full") -> List[Point3]:
         z = u * d["heightMm"]
         theta = 2.0 * math.pi * t_turn + start_angle_rad
 
-        radial_fn, rotation_deg, _, _ = track.evaluate(u)
+        tracked = track.evaluate(u)
+        radial_fn = tracked["radial_fn"]
+        rotation_deg = tracked["rotation_deg"]
+        scale_x = tracked["scale_x"]
+        scale_y = tracked["scale_y"]
         rotation_total_deg = rotation_deg + continuous_twist_deg(d["twistPerTurnDeg"], t_turn) + _twist_oscillation_deg(d["twistOscillation"], u)
 
         warp = 0.0
@@ -327,7 +342,7 @@ def generate_points(design: Mapping, resolution: str = "full") -> List[Point3]:
         if not math.isfinite(z_out):
             raise GeometryError(f"non-finite z at turn {t_turn:.4f}")
 
-        points.append((r * math.cos(theta_w), r * math.sin(theta_w), z_out))
+        points.append((r * scale_x * math.cos(theta_w), r * scale_y * math.sin(theta_w), z_out))
 
     return points
 
@@ -351,7 +366,11 @@ def section_points(design: Mapping, u: float, samples: int = 128) -> List[Point3
     R = radius_at(z)
 
     track = KeyframeTrack(d["keyframes"])
-    radial_fn, rotation_deg, _, _ = track.evaluate(u)
+    tracked = track.evaluate(u)
+    radial_fn = tracked["radial_fn"]
+    rotation_deg = tracked["rotation_deg"]
+    scale_x = tracked["scale_x"]
+    scale_y = tracked["scale_y"]
     rotation_total_deg = rotation_deg + continuous_twist_deg(d["twistPerTurnDeg"], t_turn) + _twist_oscillation_deg(d["twistOscillation"], u)
     rotation_total_rad = math.radians(rotation_total_deg)
 
@@ -390,6 +409,6 @@ def section_points(design: Mapping, u: float, samples: int = 128) -> List[Point3
             z_out = z_out + dz
         if not math.isfinite(r) or r <= 0.0:
             raise GeometryError(f"radius collapsed through the axis at section angle {phi}")
-        points.append((r * math.cos(theta_w), r * math.sin(theta_w), z_out))
+        points.append((r * scale_x * math.cos(theta_w), r * scale_y * math.sin(theta_w), z_out))
 
     return points

@@ -1,6 +1,12 @@
 {
  "fixtures": [
   {
+   "id": "anisotropic_scale_vase",
+   "description": "Anisotropic scale: circle morphs into an ellipse (scaleX 1.5, scaleY 0.6)",
+   "resolution": "full",
+   "kind": "pipeline"
+  },
+  {
    "id": "twist_oscillation_vase",
    "description": "Twist oscillation: rotation oscillates along the height (star shape so the rotation is visible)",
    "resolution": "full",
