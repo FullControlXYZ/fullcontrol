@@ -1,6 +1,12 @@
 {
  "fixtures": [
   {
+   "id": "theta_warp_vase",
+   "description": "Theta warp (angle distortion) shearing the nozzle around the section",
+   "resolution": "full",
+   "kind": "pipeline"
+  },
+  {
    "id": "circle_to_star",
    "description": "Circle (superformula m=4) morphs to a five-lobed star (m=5) with continuous twist",
    "resolution": "full",

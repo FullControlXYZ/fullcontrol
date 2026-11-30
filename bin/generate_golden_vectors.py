@@ -281,7 +281,37 @@ def _height_modulation_vase():
     }
 
 
+def _theta_warp_vase():
+    return {
+        "id": "theta_warp_vase",
+        "description": "Theta warp (angle distortion) shearing the nozzle around the section",
+        "resolution": "full",
+        "design": {
+            "heightMm": 12.0,
+            "profile": [
+                {"heightFraction": 0.0, "radiusMm": 8.0},
+                {"heightFraction": 1.0, "radiusMm": 8.0},
+            ],
+            "risePerTurnMm": 1.5,
+            "startAngleDeg": 0.0,
+            "segmentsPerTurn": 48,
+            "keyframes": [
+                {"heightFraction": 0.0, "rotationDeg": 0.0, "easing": "linear",
+                 "shape": {"kind": "superformula", "m": 4, "a": 1, "b": 1, "n1": 2, "n2": 2, "n3": 2}},
+                {"heightFraction": 1.0, "rotationDeg": 0.0, "easing": "linear",
+                 "shape": {"kind": "superformula", "m": 4, "a": 1, "b": 1, "n1": 2, "n2": 2, "n3": 2}},
+            ],
+            "twistPerTurnDeg": 8.0,
+            "radialWobble": None,
+            "zWobble": None,
+            "heightModulation": None,
+            "thetaWarp": {"expression": "0.5*sin(3*theta)"},
+        },
+    }
+
+
 FIXTURES = [
+    _theta_warp_vase(),
     _circle_to_star(),
     _polygon_to_blob_twist(),
     _wobble_vase(),

@@ -14,6 +14,7 @@ const DEFAULT_MORPH_SHAPE: MorphShape = {
   radialWobble: null,
   zWobble: null,
   heightModulation: null,
+  thetaWarp: null,
 };
 
 interface ProfileEditorProps {

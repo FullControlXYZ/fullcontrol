@@ -40,6 +40,7 @@ from app.schemas.project import (
     PolygonShape,
     Project,
     SuperformulaShape,
+    ThetaWarp,
 )
 from app.geometry.shapes import validate_expression_shape
 
@@ -68,6 +69,14 @@ class MorphMeshGenerator:
         if ms.height_modulation is not None:
             try:
                 _check_height_modulation(project, ms)
+            except GeometryError as exc:
+                errors.append(str(exc))
+
+        # Theta warp: |warp| must stay < pi/2 per sample — blocking, with the
+        # offending sample named.
+        if ms.theta_warp is not None:
+            try:
+                _check_theta_warp(project, ms)
             except GeometryError as exc:
                 errors.append(str(exc))
 
@@ -133,6 +142,7 @@ def _project_to_design(project: Project) -> Mapping:
         "radialWobble": _wobble_to_dict(ms.radial_wobble),
         "zWobble": _wobble_to_dict(ms.z_wobble),
         "heightModulation": _height_modulation_to_dict(ms.height_modulation),
+        "thetaWarp": _theta_warp_to_dict(ms.theta_warp),
     }
 
 
@@ -178,10 +188,47 @@ def _wobble_to_dict(wobble) -> Mapping | None:
     }
 
 
+def _theta_warp_to_dict(warp) -> Mapping | None:
+    if warp is None:
+        return None
+    return {"expression": warp.expression}
+
+
 def _height_modulation_to_dict(modulation) -> Mapping | None:
     if modulation is None:
         return None
     return {"expression": modulation.expression}
+
+
+def _check_theta_warp(project: Project, ms) -> None:
+    """Blocking check: the warp must stay within pi/2 at every sample so the
+    toolpath keeps point order. Sampled over a theta x u grid; the offending
+    sample is named."""
+    from app.geometry.expr import Expr
+
+    height = project.shape.height_mm
+    expr = Expr(ms.theta_warp.expression)
+    t_total = height / project.path.rise_per_turn_mm
+    limit = math.pi / 2.0
+    for u_i in range(65):
+        u = u_i / 64.0
+        z_base = u * height
+        t_turn = u * t_total
+        for theta_i in range(64):
+            theta = 2.0 * math.pi * theta_i / 64.0
+            try:
+                warp = expr.eval({"theta": theta, "u": u, "t": t_turn, "z": z_base})
+            except GeometryError as exc:
+                raise GeometryError(
+                    f"theta warp: evaluation failed at u={u:.3f} theta={theta:.3f}: {exc}"
+                ) from exc
+            if not math.isfinite(warp):
+                raise GeometryError(f"theta warp: non-finite warp at u={u:.3f} theta={theta:.3f}")
+            if abs(warp) >= limit:
+                raise GeometryError(
+                    f"theta warp: |warp| ({abs(warp):.3f} rad) exceeds pi/2 at u={u:.3f} theta={theta:.3f} — "
+                    f"the toolpath would loop back on itself"
+                )
 
 
 def _check_radius_collapse(project: Project, ms) -> None:

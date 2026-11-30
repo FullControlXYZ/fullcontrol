@@ -46,5 +46,6 @@ export function projectToDesign(project: Project): MorphDesign | null {
         }
       : null,
     heightModulation: ms.heightModulation ? { expression: ms.heightModulation.expression } : null,
+    thetaWarp: ms.thetaWarp ? { expression: ms.thetaWarp.expression } : null,
   };
 }

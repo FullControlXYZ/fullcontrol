@@ -8,7 +8,7 @@
  */
 
 import { useMemo, useRef } from "react";
-import type { EasingName, ExpressionShape, FourierShape, FourierHarmonic, HeightModulation, MorphKeyframe, MorphShape, PolygonShape, ShapeBlock, SuperformulaShape, WobbleEnvelope, WobbleParams } from "../types";
+import type { EasingName, ExpressionShape, FourierShape, FourierHarmonic, HeightModulation, MorphKeyframe, MorphShape, PolygonShape, ShapeBlock, SuperformulaShape, ThetaWarp, WobbleEnvelope, WobbleParams } from "../types";
 import NumberField from "./NumberField";
 import ExpressionParamEditor from "./ExpressionParamEditor";
 
@@ -159,6 +159,18 @@ export default function MorphSection({ morphShape, selected, onSelectChange, onC
   const updateHeightModulation = (patch: Partial<HeightModulation>) => {
     const current = morphShape.heightModulation ?? { expression: "" };
     onChange({ ...morphShape, heightModulation: { ...current, ...patch } });
+  };
+
+  const toggleThetaWarp = (enabled: boolean) => {
+    onChange({
+      ...morphShape,
+      thetaWarp: enabled ? { expression: "0.5*sin(3*theta)" } : null,
+    });
+  };
+
+  const updateThetaWarp = (patch: Partial<ThetaWarp>) => {
+    const current = morphShape.thetaWarp ?? { expression: "" };
+    onChange({ ...morphShape, thetaWarp: { ...current, ...patch } });
   };
 
   // --- timeline drag ---
@@ -417,6 +429,26 @@ export default function MorphSection({ morphShape, selected, onSelectChange, onC
                 <option value="sine">Sine (peaks at 25% height)</option>
               </select>
             </label>
+          </>
+        )}
+      </div>
+
+      {/* --- theta warp --- */}
+      <div className="wobble-block">
+        <label className="wobble-toggle">
+          <input type="checkbox" checked={morphShape.thetaWarp !== null} onChange={(e) => toggleThetaWarp(e.target.checked)} />
+          <span>Theta warp (expression)</span>
+        </label>
+        {morphShape.thetaWarp && (
+          <>
+            <ExpressionParamEditor
+              value={morphShape.thetaWarp.expression}
+              onChange={(v) => updateThetaWarp({ expression: v })}
+            />
+            <p className="expression-hint">
+              warp_rad = f(theta, u, t, z) ADDED to the world path angle — shears the nozzle around the section.
+              Blocking when |warp| exceeds pi/2.
+            </p>
           </>
         )}
       </div>

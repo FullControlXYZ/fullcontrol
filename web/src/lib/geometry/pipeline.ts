@@ -37,6 +37,10 @@ export interface HeightModulationDesign {
   expression: string;
 }
 
+export interface ThetaWarpDesign {
+  expression: string;
+}
+
 export interface ProfilePointDesign {
   heightFraction: number;
   radiusMm: number;
@@ -53,6 +57,7 @@ export interface MorphDesign {
   radialWobble?: WobbleDesign | null;
   zWobble?: WobbleDesign | null;
   heightModulation?: HeightModulationDesign | null;
+  thetaWarp?: ThetaWarpDesign | null;
 }
 
 /** Draft-resolution cap on generated points (same cap as the Python core). */
@@ -140,6 +145,7 @@ function validateDesign(design: MorphDesign) {
   const radialWobble = validateWobble(design.radialWobble, "radialWobble");
   const zWobble = validateWobble(design.zWobble, "zWobble");
   const heightModulation = validateHeightModulation(design.heightModulation);
+  const thetaWarp = validateThetaWarp(design.thetaWarp);
 
   return {
     heightMm: height,
@@ -153,6 +159,7 @@ function validateDesign(design: MorphDesign) {
     radialWobble,
     zWobble,
     heightModulation,
+    thetaWarp,
   };
 }
 
@@ -172,6 +179,22 @@ function validateWobble(value: WobbleDesign | null | undefined, name: string): W
     throw new GeometryError(`design: ${name}.envelope must be one of [${VALID_ENVELOPES.join(", ")}], got ${String(envelope)}`);
   }
   return { amplitudeMm: amplitude, lobes, phaseDeg: phase, perTurnPhaseDeg: perTurn, envelope };
+}
+
+function validateThetaWarp(value: ThetaWarpDesign | null | undefined): ThetaWarpDesign | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== "object") throw new GeometryError("design: thetaWarp must be a mapping or null");
+  const expression = value.expression;
+  if (typeof expression !== "string" || !expression.trim()) {
+    throw new GeometryError("design: thetaWarp.expression must be a non-empty string");
+  }
+  try {
+    new Expr(expression);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    throw new GeometryError(`design: thetaWarp: ${msg}`);
+  }
+  return { expression };
 }
 
 function validateHeightModulation(value: HeightModulationDesign | null | undefined): HeightModulationDesign | null {
@@ -229,6 +252,7 @@ export function generatePoints(design: MorphDesign, resolution: "full" | "draft"
   const startAngleRad = (d.startAngleDeg * Math.PI) / 180.0;
   const track = new KeyframeTrack(d.keyframes);
   const heightModulationExpr = d.heightModulation !== null ? new Expr(d.heightModulation.expression) : null;
+  const thetaWarpExpr = d.thetaWarp !== null ? new Expr(d.thetaWarp.expression) : null;
 
   const points: Point3[] = [];
   for (let i = 0; i < nPoints; i++) {
@@ -239,23 +263,32 @@ export function generatePoints(design: MorphDesign, resolution: "full" | "draft"
 
     const { radialFn, rotationDeg } = track.evaluate(u);
     const rotationTotalDeg = rotationDeg + continuousTwistDeg(d.twistPerTurnDeg, tTurn);
-    const phi = theta - (rotationTotalDeg * Math.PI) / 180.0;
+
+    let warp = 0.0;
+    if (thetaWarpExpr !== null) {
+      warp = thetaWarpExpr.eval({ theta, u, t: tTurn, z });
+      if (!Number.isFinite(warp)) {
+        throw new GeometryError(`theta warp produced a non-finite warp at turn ${tTurn.toFixed(4)}`);
+      }
+    }
+    const thetaW = theta + warp;
+    const phi = thetaW - (rotationTotalDeg * Math.PI) / 180.0;
 
     const rShape = radialFn(phi);
     let r = radiusAt(z) * rShape;
 
     if (d.radialWobble !== null) {
       const w = d.radialWobble;
-      r += radialWobbleDr(w.amplitudeMm, w.lobes, w.perTurnPhaseDeg ?? 0.0, w.phaseDeg ?? 0.0, theta, tTurn, u, w.envelope ?? "constant");
+      r += radialWobbleDr(w.amplitudeMm, w.lobes, w.perTurnPhaseDeg ?? 0.0, w.phaseDeg ?? 0.0, thetaW, tTurn, u, w.envelope ?? "constant");
     }
 
     let zOut = z;
     if (d.zWobble !== null) {
       const w = d.zWobble;
-      zOut = z + zWobbleDz(w.amplitudeMm, w.lobes, w.perTurnPhaseDeg ?? 0.0, w.phaseDeg ?? 0.0, theta, tTurn, u, w.envelope ?? "constant");
+      zOut = z + zWobbleDz(w.amplitudeMm, w.lobes, w.perTurnPhaseDeg ?? 0.0, w.phaseDeg ?? 0.0, thetaW, tTurn, u, w.envelope ?? "constant");
     }
     if (heightModulationExpr !== null) {
-      const dz = heightModulationExpr.eval({ theta, u, t: tTurn, z });
+      const dz = heightModulationExpr.eval({ theta: thetaW, u, t: tTurn, z });
       if (!Number.isFinite(dz)) {
         throw new GeometryError(`height modulation produced a non-finite dz at turn ${tTurn.toFixed(4)}`);
       }
@@ -269,7 +302,7 @@ export function generatePoints(design: MorphDesign, resolution: "full" | "draft"
       throw new GeometryError(`non-finite z at turn ${tTurn.toFixed(4)}`);
     }
 
-    points.push([r * Math.cos(theta), r * Math.sin(theta), zOut]);
+    points.push([r * Math.cos(thetaW), r * Math.sin(thetaW), zOut]);
   }
 
   return points;
@@ -293,23 +326,35 @@ export function sectionPoints(design: MorphDesign, u: number, samples: number = 
   const rotationTotalRad = (rotationTotalDeg * Math.PI) / 180.0;
 
   const heightModulationExpr = d.heightModulation !== null ? new Expr(d.heightModulation.expression) : null;
+  const thetaWarpExpr = d.thetaWarp !== null ? new Expr(d.thetaWarp.expression) : null;
 
   const points: Point3[] = [];
   for (let j = 0; j < samples; j++) {
     const phi = (2.0 * Math.PI * j) / samples;
     const thetaWorld = phi + rotationTotalRad + startAngleRad;
-    let r = R * radialFn(phi);
+
+    let warp = 0.0;
+    if (thetaWarpExpr !== null) {
+      warp = thetaWarpExpr.eval({ theta: thetaWorld, u: clamped, t: tTurn, z });
+      if (!Number.isFinite(warp)) {
+        throw new GeometryError(`theta warp produced a non-finite warp at section angle ${phi}`);
+      }
+    }
+    const thetaW = thetaWorld + warp;
+    const phiW = thetaW - rotationTotalRad - startAngleRad;
+
+    let r = R * radialFn(phiW);
     if (d.radialWobble !== null) {
       const w = d.radialWobble;
-      r += radialWobbleDr(w.amplitudeMm, w.lobes, w.perTurnPhaseDeg ?? 0.0, w.phaseDeg ?? 0.0, thetaWorld, tTurn, clamped, w.envelope ?? "constant");
+      r += radialWobbleDr(w.amplitudeMm, w.lobes, w.perTurnPhaseDeg ?? 0.0, w.phaseDeg ?? 0.0, thetaW, tTurn, clamped, w.envelope ?? "constant");
     }
     let zOut = z;
     if (d.zWobble !== null) {
       const w = d.zWobble;
-      zOut = z + zWobbleDz(w.amplitudeMm, w.lobes, w.perTurnPhaseDeg ?? 0.0, w.phaseDeg ?? 0.0, thetaWorld, tTurn, clamped, w.envelope ?? "constant");
+      zOut = z + zWobbleDz(w.amplitudeMm, w.lobes, w.perTurnPhaseDeg ?? 0.0, w.phaseDeg ?? 0.0, thetaW, tTurn, clamped, w.envelope ?? "constant");
     }
     if (heightModulationExpr !== null) {
-      const dz = heightModulationExpr.eval({ theta: thetaWorld, u: clamped, t: tTurn, z });
+      const dz = heightModulationExpr.eval({ theta: thetaW, u: clamped, t: tTurn, z });
       if (!Number.isFinite(dz)) {
         throw new GeometryError(`height modulation produced a non-finite dz at section angle ${phi}`);
       }
@@ -318,7 +363,7 @@ export function sectionPoints(design: MorphDesign, u: number, samples: number = 
     if (!Number.isFinite(r) || r <= 0.0) {
       throw new GeometryError(`radius collapsed through the axis at section angle ${phi}`);
     }
-    points.push([r * Math.cos(thetaWorld), r * Math.sin(thetaWorld), zOut]);
+    points.push([r * Math.cos(thetaW), r * Math.sin(thetaW), zOut]);
   }
 
   return points;

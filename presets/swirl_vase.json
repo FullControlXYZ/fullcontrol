@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 2,
+  "name": "Swirl Vase",
+  "generator": { "id": "morph-mesh", "version": 1 },
+  "shape": {
+    "heightMm": 48,
+    "profile": [
+      { "heightFraction": 0.0, "radiusMm": 28 },
+      { "heightFraction": 1.0, "radiusMm": 28 }
+    ]
+  },
+  "path": {
+    "risePerTurnMm": 1.25,
+    "startAngleDeg": 0,
+    "segmentsPerTurn": 72,
+    "segmentsPerRipple": 6
+  },
+  "extrusion": {
+    "widthMm": 0.45,
+    "heightMm": 0.2,
+    "filamentDiameterMm": 1.75,
+    "printSpeedMmS": 40,
+    "travelSpeedMmS": 120
+  },
+  "morphShape": {
+    "keyframes": [
+      {
+        "heightFraction": 0.0,
+        "rotationDeg": 0.0,
+        "easing": "smoothstep",
+        "shape": { "kind": "superformula", "m": 4, "a": 1, "b": 1, "n1": 2, "n2": 2, "n3": 2 }
+      },
+      {
+        "heightFraction": 1.0,
+        "rotationDeg": 0.0,
+        "easing": "smoothstep",
+        "shape": { "kind": "superformula", "m": 5, "a": 1, "b": 1, "n1": 1.5, "n2": 1.5, "n3": 1.5 }
+      }
+    ],
+    "twist": { "perTurnDeg": 15.0 },
+    "radialWobble": null,
+    "zWobble": null,
+    "thetaWarp": { "expression": "0.6*sin(2*theta)" }
+  },
+  "printerProfileId": null,
+  "notes": "Swirl vase: thetaWarp expression shears the nozzle around the section (0.6 rad amplitude, 2 lobes) on top of continuous 15 deg/turn twist — producing the swirl/shear effect radial wobble cannot. Print settings are illustrative, not validated — test print first."
+}

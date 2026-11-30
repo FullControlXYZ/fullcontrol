@@ -102,12 +102,18 @@ export interface HeightModulation {
   expression: string;
 }
 
+export interface ThetaWarp {
+  /** Safe expression evaluated as warp_rad = f(theta, u, t, z) — ADDED to the world path angle. */
+  expression: string;
+}
+
 export interface MorphShape {
   keyframes: MorphKeyframe[];
   twist: TwistParams;
   radialWobble: WobbleParams | null;
   zWobble: WobbleParams | null;
   heightModulation: HeightModulation | null;
+  thetaWarp: ThetaWarp | null;
 }
 
 export interface Project {

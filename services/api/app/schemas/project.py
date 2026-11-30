@@ -213,6 +213,30 @@ class HeightModulation(CamelModel):
         return value
 
 
+class ThetaWarp(CamelModel):
+    """Expression-based angle warp, ADDED to the world path angle.
+
+    Evaluated per point as warp_rad = f(theta, u, t, z) with theta the world
+    path angle (radians), u the height fraction (0..1), t the turn number and z
+    the base height in mm. The nozzle is then placed at theta + warp_rad, which
+    shears the toolpath around the section (swirl/shear effects impossible
+    with radial wobble alone). Parsed once per generation; never eval'd.
+    """
+
+    expression: str = Field(min_length=1, max_length=512)
+
+    @field_validator("expression")
+    @classmethod
+    def validate_expression_parses(cls, value):
+        from app.geometry.expr import Expr
+        from app.geometry.shapes import GeometryError
+        try:
+            Expr(value)
+        except GeometryError as exc:
+            raise ValueError(f"invalid thetaWarp expression: {exc}") from exc
+        return value
+
+
 class MorphShape(CamelModel):
     """Morph-mesh definition: keyframes, twist, radial/z wobble."""
 
@@ -221,6 +245,7 @@ class MorphShape(CamelModel):
     radial_wobble: WobbleParams | None = None
     z_wobble: WobbleParams | None = None
     height_modulation: HeightModulation | None = None
+    theta_warp: ThetaWarp | None = None
 
     @model_validator(mode="after")
     def validate_keyframe_track(self):
