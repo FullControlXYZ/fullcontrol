@@ -26,12 +26,12 @@ def test_generator_registered(generator):
     assert generator.version == 1
 
 
-@pytest.mark.parametrize("name", ["circle_to_star", "polygon_to_blob_twist", "wobble_vase", "expression_star_vase", "drawn_blob", "swirl_vase", "noise_wobble_vase"])
+@pytest.mark.parametrize("name", ["circle_to_star", "polygon_to_blob_twist", "wobble_vase", "expression_star_vase", "drawn_blob", "swirl_vase", "noise_wobble_vase", "metaball_vase", "elliptical_twist_vase", "warped_ripple_vase", "phase_drift_vase"])
 def test_presets_validate(generator, name):
     assert generator.validate(_preset(name)) == []
 
 
-@pytest.mark.parametrize("name", ["circle_to_star", "polygon_to_blob_twist", "wobble_vase", "expression_star_vase", "drawn_blob", "swirl_vase", "noise_wobble_vase"])
+@pytest.mark.parametrize("name", ["circle_to_star", "polygon_to_blob_twist", "wobble_vase", "expression_star_vase", "drawn_blob", "swirl_vase", "noise_wobble_vase", "metaball_vase", "elliptical_twist_vase", "warped_ripple_vase", "phase_drift_vase"])
 def test_presets_generate_single_extruding_path(generator, name):
     from app.fullcontrol_adapter import steps_to_preview
 

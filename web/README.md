@@ -62,7 +62,8 @@ and the API from the same process.
   projects from `presets/` — spiral-ribbed vase, corrugated vase, fluted
   vase, lampshade specimen, and the morph-mesh presets (circle-to-star,
   polygon-to-blob-twist, wobble vase, expression-star-vase, drawn-blob,
-  swirl-vase, noise-wobble-vase). Load one, then edit it in the editor.
+  swirl-vase, noise-wobble-vase, metaball-vase, elliptical-twist-vase,
+  warped-ripple-vase, phase-drift-vase). Load one, then edit it in the editor.
 - **Editor** (sidebar): design name, generator, morph shape (keyframe
   timeline + shape editors + twist/wobble + power layers), silhouette height +
   control points, ripple pattern (ripple-mesh only), path (rise per turn,

@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 2,
+  "name": "Elliptical Twist Vase",
+  "generator": {
+    "id": "morph-mesh",
+    "version": 1
+  },
+  "shape": {
+    "heightMm": 44,
+    "profile": [
+      {
+        "heightFraction": 0.0,
+        "radiusMm": 28.0
+      },
+      {
+        "heightFraction": 1.0,
+        "radiusMm": 28.0
+      }
+    ]
+  },
+  "path": {
+    "risePerTurnMm": 1.1,
+    "startAngleDeg": 0,
+    "segmentsPerTurn": 72,
+    "segmentsPerRipple": 6
+  },
+  "extrusion": {
+    "widthMm": 0.45,
+    "heightMm": 0.2,
+    "filamentDiameterMm": 1.75,
+    "printSpeedMmS": 40,
+    "travelSpeedMmS": 120
+  },
+  "printerProfileId": null,
+  "morphShape": {
+    "keyframes": [
+      {
+        "heightFraction": 0.0,
+        "rotationDeg": 0.0,
+        "easing": "smoothstep",
+        "shape": {
+          "kind": "superformula",
+          "m": 4,
+          "a": 1,
+          "b": 1,
+          "n1": 2,
+          "n2": 2,
+          "n3": 2
+        },
+        "scaleX": 1.4,
+        "scaleY": 0.6
+      },
+      {
+        "heightFraction": 1.0,
+        "rotationDeg": 0.0,
+        "easing": "smoothstep",
+        "shape": {
+          "kind": "superformula",
+          "m": 4,
+          "a": 1,
+          "b": 1,
+          "n1": 2,
+          "n2": 2,
+          "n3": 2
+        },
+        "scaleX": 0.6,
+        "scaleY": 1.4
+      }
+    ],
+    "twist": {
+      "perTurnDeg": 6.0
+    },
+    "radialWobble": null,
+    "zWobble": null,
+    "twistOscillation": {
+      "amplitudeDeg": 25.0,
+      "cycles": 2.0,
+      "phaseDeg": 15.0
+    }
+  },
+  "notes": "Elliptical twist vase: per-keyframe scaleX/scaleY morph the section from a wide ellipse to a tall one while twist oscillation (25 deg, 2 cycles) makes the rotation breathe along the height. Print settings are illustrative, not validated \u2014 test print first."
+}
