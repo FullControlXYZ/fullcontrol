@@ -11,6 +11,7 @@ from __future__ import annotations
 from app.fullcontrol_adapter import steps_to_gcode, steps_to_preview
 from app.generators import Generator, get_generator
 from app.generators.common import GenerationError
+from app.printers.placement import DEFAULT_BED_MM, place_on_bed
 from app.schemas.project import Project
 from app.validation.diagnostics import compute_stats, post_checks, validate_project
 
@@ -57,6 +58,10 @@ def export_gcode(project: Project) -> tuple[str | None, dict, int]:
 
     try:
         steps = generator.generate(project)
+        # Place the design on the bed in machine coordinates: imported G-code
+        # is shown by the slicer exactly where the coordinates put it, so an
+        # uncentred design appears at (0, 0) instead of the plate centre.
+        place_on_bed(steps, DEFAULT_BED_MM, project.extrusion.height_mm)
         gcode = steps_to_gcode(steps, project.name)
     except GenerationError as exc:
         return None, {"errors": errors + exc.errors, "warnings": warnings}, 409

@@ -23,6 +23,7 @@ import fullcontrol as fc
 
 from app.printers.bambu_p2s import state_contract
 from app.printers.bambu_p2s.configuration import P2SConfiguration, SUPPORTED_CONFIG
+from app.printers.placement import place_on_bed
 from app.printers.bambu_p2s.template import TemplateError, TemplateResolver
 from app.schemas.project import Project
 from app.validation.diagnostics import compute_stats, post_checks, validate_project
@@ -163,16 +164,11 @@ def _place_on_bed(steps: list, project: Project) -> None:
     (material spans [z - h, z]; nozzle Z is the strand top). Explicit
     user-controlled placement arrives with the schema in a later phase and
     must respect the bed exclusion areas."""
-    pts = [s for s in steps if type(s).__name__ == "Point" and s.x is not None]
-    cx = (min(s.x for s in pts) + max(s.x for s in pts)) / 2.0
-    cy = (min(s.y for s in pts) + max(s.y for s in pts)) / 2.0
-    px, py = P2SConfiguration().printable_area_mm()
-    dx, dy = px / 2.0 - cx, py / 2.0 - cy
-    dz = project.extrusion.height_mm
-    for s in pts:
-        s.x += dx
-        s.y += dy
-        s.z += dz
+    place_on_bed(
+        steps,
+        P2SConfiguration().printable_area_mm(),
+        project.extrusion.height_mm,
+    )
 
 
 def _design_metrics(steps: list) -> dict:
