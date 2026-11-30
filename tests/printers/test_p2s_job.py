@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import pathlib
+import re
 from copy import deepcopy
 
 import pytest
@@ -164,6 +165,22 @@ def test_body_extrudes_continuously():
     assert len(g1e) > 900, "continuous extruding body expected"
     assert not any(l.startswith("G1 ") and " E" not in l for l in move_lines), \
         "G1 without E inside body would indicate a broken extrusion state"
+
+
+def test_body_is_centred_on_plate():
+    """The body's extruding moves must be centred on the 256 mm plate."""
+    gcode, _ = job_builder.build_p2s_job(small_spiral_project())
+    body = gcode[gcode.find("Mesh Studio body entry"):gcode.find("Mesh Studio body exit")]
+    xs, ys = [], []
+    for line in body.splitlines():
+        if not (line.startswith("G1 ") and " E" in line):
+            continue
+        for axis, values in (("X", xs), ("Y", ys)):
+            match = re.search(rf"{axis}(-?\d+(?:\.\d+)?)", line)
+            if match:
+                values.append(float(match.group(1)))
+    assert (min(xs) + max(xs)) / 2 == pytest.approx(128.0, abs=1e-6)
+    assert (min(ys) + max(ys)) / 2 == pytest.approx(128.0, abs=1e-6)
 
 
 def test_end_template_lift_uses_design_max_z():

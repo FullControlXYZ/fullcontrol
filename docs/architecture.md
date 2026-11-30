@@ -153,10 +153,14 @@ Status and details live in **`docs/p2s-compatibility.md`**. Summary:
   caps the generated points at 40 000 (same cap as the TS core) for interaction.
   The viewer renders a local draft immediately and reconciles against the
   full-resolution server payload after a ~300 ms debounce.
-- P2S job bed placement is fixed (centred at 128,128; Z lifted by extrusion
-  height); explicit user placement is a later schema addition and must respect
-  the exclusion areas (which are empty for the P2S per upstream, but the
-  validator keeps the check).
+- Bed placement is fixed (XY bounding-box centre translated to the plate
+  centre, Z lifted by extrusion height). The P2S job builder uses the
+  fixture-derived printable area (128,128); the generic debug export uses the
+  256 mm Bambu plate default in `app/printers/placement.py` so an imported
+  G-code file appears centred in Bambu Studio instead of at (0, 0). Explicit
+  user placement is a later schema addition and must respect the exclusion
+  areas (which are empty for the P2S per upstream, but the validator keeps
+  the check).
 - The P2S artifact is bare G-code; `.gcode.3mf` packaging is deferred pending
   inspection of a known-good sliced reference job.
 - The first body move is a non-extruding approach from FullControl's virtual

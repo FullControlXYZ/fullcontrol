@@ -196,6 +196,16 @@ export interface GeneratorInfo {
   version: number;
 }
 
+export interface PrinterInfo {
+  id: string;
+  name: string;
+  printerModel: string;
+  nozzleDiameterMm: number;
+  material: string;
+  bedType: string;
+  status: string;
+}
+
 export interface PresetSummary {
   id: string;
   name: string;

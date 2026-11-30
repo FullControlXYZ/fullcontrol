@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import type { GeneratorInfo, FourierShape, ProfilePoint, Project, MorphShape } from "../types";
+import type { GeneratorInfo, FourierShape, PrinterInfo, ProfilePoint, Project, MorphShape } from "../types";
 import NumberField from "./NumberField";
 import MorphSection from "./MorphSection";
 import SectionCanvas from "./SectionCanvas";
@@ -92,6 +92,7 @@ interface EditorProps {
   project: Project;
   onChange: (project: Project) => void;
   generators: GeneratorInfo[];
+  printers: PrinterInfo[];
   onExportGcode: () => void;
   onExportProject: () => void;
   onImportProject: (file: File) => void;
@@ -104,6 +105,7 @@ export default function Editor({
   project,
   onChange,
   generators,
+  printers,
   onExportGcode,
   onExportProject,
   onImportProject,
@@ -163,6 +165,38 @@ export default function Editor({
             ))}
           </select>
         </label>
+      </section>
+
+      <section className="card">
+        <h2>Printer</h2>
+        <label className="field">
+          <span className="field-label">Export profile</span>
+          <select
+            value={project.printerProfileId ?? ""}
+            onChange={(e) => set({ printerProfileId: e.target.value || null })}
+          >
+            <option value="">Generic debug — no heating or homing</option>
+            {printers.length === 0 && project.printerProfileId && (
+              <option value={project.printerProfileId}>{project.printerProfileId}</option>
+            )}
+            {printers.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name} ({p.status})
+              </option>
+            ))}
+          </select>
+        </label>
+        {project.printerProfileId ? (
+          <p className="hint">
+            Official machine start/end sequences (heating, homing, AMS filament load, bed leveling)
+            around the generated body.
+          </p>
+        ) : (
+          <p className="hint">
+            Debug export only: it has no heating, homing or filament load, so the printer follows
+            the path without extruding. Select a printer profile for a printable job.
+          </p>
+        )}
       </section>
 
       {isMorph && (

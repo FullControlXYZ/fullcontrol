@@ -2,9 +2,10 @@
 
 These tools support the Mesh Studio P2S physical-validation milestone (see the validation plan).
 
-**They deliberately bypass the `ALLOWED_EXPORT_PROFILES` API gate** by importing the job builder
-directly from `services/api/app/printers/bambu_p2s/`. The API gate itself stays intact in
-`services/api/app/service.py` — nothing in this directory changes it.
+These tools call the job builder directly so they can inspect an artifact without going through
+the HTTP API. The same P2S job is also available from the API by setting
+`printerProfileId` to `bambu_p2s_0.4_pla_textured-pei` (the UI's printer picker); `null`
+keeps the generic debug export.
 
 ## bin/p2s_export_inspect.py
 

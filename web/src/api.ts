@@ -1,11 +1,17 @@
 /** Fetch wrapper for the Mesh Studio API. Relative paths only — works both
  * behind the Vite dev proxy (dev) and the static mount (production). */
 
-import type { GeneratorInfo, PreviewPayload, PresetSummary, Project } from "./types";
+import type { GeneratorInfo, PresetSummary, PreviewPayload, PrinterInfo, Project } from "./types";
 
 export async function fetchGenerators(): Promise<GeneratorInfo[]> {
   const res = await fetch("/api/generators");
   if (!res.ok) throw new Error(`GET /api/generators failed (${res.status})`);
+  return res.json();
+}
+
+export async function fetchPrinters(): Promise<PrinterInfo[]> {
+  const res = await fetch("/api/printers");
+  if (!res.ok) throw new Error(`GET /api/printers failed (${res.status})`);
   return res.json();
 }
 

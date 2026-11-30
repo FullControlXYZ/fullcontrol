@@ -6,10 +6,10 @@ import Viewer3D, { type ViewportToggles } from "./components/Viewer3D";
 import Toolbar from "./components/Toolbar";
 import StatsPanel from "./components/StatsPanel";
 import DiagnosticsPanel from "./components/DiagnosticsPanel";
-import { fetchGenerators, fetchPreset, fetchPresets, postExportGcode, postPreview } from "./api";
+import { fetchGenerators, fetchPreset, fetchPresets, fetchPrinters, postExportGcode, postPreview } from "./api";
 import { projectToDesign } from "./lib/projectDesign";
 import { draftToPayload, disagreement as draftDisagreement, localDraft, statsFromDraft, type LocalDraft } from "./lib/localDraft";
-import type { GeneratorInfo, PreviewPayload, PresetSummary, Project } from "./types";
+import type { GeneratorInfo, PresetSummary, PreviewPayload, PrinterInfo, Project } from "./types";
 
 const STORAGE_KEY = "mesh-studio:project:v1";
 
@@ -64,6 +64,7 @@ function downloadBlob(blob: Blob, filename: string) {
 export default function App() {
   const [project, setProject] = useState<Project>(loadInitialProject);
   const [generators, setGenerators] = useState<GeneratorInfo[]>([]);
+  const [printers, setPrinters] = useState<PrinterInfo[]>([]);
   const [presets, setPresets] = useState<PresetSummary[]>([]);
   const [serverPreview, setServerPreview] = useState<PreviewPayload | null>(null);
   const [draft, setDraft] = useState<LocalDraft | null>(null);
@@ -88,6 +89,7 @@ export default function App() {
 
   useEffect(() => {
     fetchGenerators().then(setGenerators).catch(() => setGenerators([]));
+    fetchPrinters().then(setPrinters).catch(() => setPrinters([]));
     fetchPresets().then(setPresets).catch(() => setPresets([]));
   }, []);
 
@@ -239,6 +241,7 @@ export default function App() {
           project={project}
           onChange={setProject}
           generators={generators}
+          printers={printers}
           onExportGcode={downloadGcode}
           onExportProject={exportProject}
           onImportProject={importProject}

@@ -3,10 +3,11 @@
 Endpoints:
     GET  /health              liveness
     GET  /api/generators      registered generator ids/versions
+    GET  /api/printers        validated printer profiles selectable for export
     GET  /api/presets         list of available preset projects (data only)
     GET  /api/presets/{id}    a preset project document (data only, validated)
     POST /api/preview         project JSON -> toolpath preview payload
-    POST /api/export/gcode    project JSON -> generic G-code (blocked on errors)
+    POST /api/export/gcode    project JSON -> G-code (generic debug or printer job)
 
 If web/dist exists (a built frontend), it is served at / as the last route,
 so the API wins. Dev flow uses the Vite dev server on port 5173 instead.
@@ -26,6 +27,8 @@ from fastapi.staticfiles import StaticFiles
 
 from app import service
 from app.generators import list_generators
+from app.printers import list_printers
+from app.printers.bambu_p2s.configuration import SUPPORTED_CONFIG
 from app.schemas.project import Project
 
 app = FastAPI(
@@ -87,6 +90,12 @@ def generators() -> list[dict]:
     return list_generators()
 
 
+@app.get("/api/printers")
+def printers() -> list[dict]:
+    """Validated printer profiles; selecting one produces a machine job."""
+    return list_printers()
+
+
 @app.get("/api/presets")
 def presets() -> list[dict]:
     """List available presets (id, name, description, generator id)."""
@@ -132,12 +141,15 @@ def export_gcode(project: Project) -> Response:
     gcode, diagnostics, status = service.export_gcode(project)
     if status != 200:
         raise HTTPException(status_code=status, detail=diagnostics)
+    is_printer_job = project.printer_profile_id == SUPPORTED_CONFIG["id"]
+    filename = "mesh-studio-p2s.gcode" if is_printer_job else "mesh-studio-preview-generic.gcode"
+    warning = "p2s-statically-checked" if is_printer_job else "generic-preview-profile"
     return Response(
         content=gcode,
         media_type="text/plain; charset=utf-8",
         headers={
-            "Content-Disposition": 'attachment; filename="mesh-studio-preview-generic.gcode"',
-            "X-Validation-Warning": "generic-preview-profile",
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "X-Validation-Warning": warning,
         },
     )
 

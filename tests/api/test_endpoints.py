@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import pathlib
+import re
 from copy import deepcopy
 
 import pytest
@@ -33,6 +34,15 @@ def test_generators_listed(client):
     gens = client.get("/api/generators").json()
     ids = {g["id"] for g in gens}
     assert {"smooth-spiral", "ripple-mesh"} <= ids
+
+
+def test_printers_listed(client):
+    printers = client.get("/api/printers").json()
+    ids = {p["id"] for p in printers}
+    assert "bambu_p2s_0.4_pla_textured-pei" in ids
+    p2s = next(p for p in printers if p["id"] == "bambu_p2s_0.4_pla_textured-pei")
+    assert p2s["printerModel"] == "Bambu Lab P2S"
+    assert p2s["status"] == "statically_checked"
 
 
 def test_preview_of_preset(client, preset_project):
@@ -128,6 +138,49 @@ def test_gcode_export_round_trip(client, preset_project):
     assert "M83" in gcode or "G91" in gcode
     move_lines = [line for line in gcode.splitlines() if line.startswith("G1 ") and "E" in line]
     assert len(move_lines) > 1000, "expected a long continuous extruding design"
+
+
+def test_gcode_export_p2s_profile_assembles_machine_job(client, preset_project):
+    """Selecting the P2S profile must return the official machine job (heat,
+    home, AMS load) — the generic export has none of that and cannot extrude."""
+    data = deepcopy(preset_project)
+    data["printerProfileId"] = "bambu_p2s_0.4_pla_textured-pei"
+    data["shape"]["heightMm"] = 12.0
+    data["path"]["risePerTurnMm"] = 0.6
+    data["pattern"]["ripplesPerTurn"] = 6
+    data["path"]["segmentsPerRipple"] = 6
+    data["path"]["segmentsPerTurn"] = 8
+    response = client.post("/api/export/gcode", json=data)
+    assert response.status_code == 200, response.text
+    gcode = response.text
+    assert ";======== P2S start gcode==========" in gcode
+    assert "M140 S55" in gcode
+    assert "M190 S55" in gcode
+    assert "G28" in gcode
+    assert "Mesh Studio body entry" in gcode
+    assert any(line.startswith("G1 ") and " E" in line for line in gcode.splitlines())
+
+
+def test_gcode_export_centres_design_on_bed(client, preset_project):
+    """Regression: imported G-code is read in machine coordinates, so the
+    design body must be translated to the 256 mm Bambu plate centre
+    (128, 128) instead of sitting at the design origin (0, 0)."""
+    gcode = client.post("/api/export/gcode", json=preset_project).text
+    body = gcode.split("; END OF PRIMER PROCEDURE")[-1]
+    xs: list[float] = []
+    ys: list[float] = []
+    zs: list[float] = []
+    for line in body.splitlines():
+        if not line.startswith(("G0 ", "G1 ")):
+            continue
+        for axis, values in (("X", xs), ("Y", ys), ("Z", zs)):
+            match = re.search(rf"{axis}(-?\d+(?:\.\d+)?)", line)
+            if match:
+                values.append(float(match.group(1)))
+    assert (min(xs) + max(xs)) / 2 == pytest.approx(128.0, abs=0.01)
+    assert (min(ys) + max(ys)) / 2 == pytest.approx(128.0, abs=0.01)
+    # Z is lifted by the extrusion height so the first strand rests on the plate.
+    assert min(zs) >= preset_project["extrusion"]["heightMm"] - 1e-9
 
 
 def test_preview_draft_resolution_caps_points(client):

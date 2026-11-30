@@ -11,14 +11,16 @@ from __future__ import annotations
 from app.fullcontrol_adapter import steps_to_gcode, steps_to_preview
 from app.generators import Generator, get_generator
 from app.generators.common import GenerationError
+from app.printers.bambu_p2s.configuration import SUPPORTED_CONFIG
+from app.printers.bambu_p2s.job_builder import build_p2s_job
 from app.printers.placement import DEFAULT_BED_MM, place_on_bed
 from app.schemas.project import Project
 from app.validation.diagnostics import compute_stats, post_checks, validate_project
 
-#: Profiles that may be used for G-code export in Phase 0. Real printer
-#: profiles arrive in Phase 5 and must pass the documented validation
-#: sequence before being listed here.
-_ALLOWED_EXPORT_PROFILES: set[str | None] = {None}
+#: The only profile with an assembled printer job; `None` keeps the generic
+#: debug export. Real printer profiles arrive in Phase 5 and must pass the
+#: documented validation sequence before being listed here.
+_P2S_PROFILE_ID = SUPPORTED_CONFIG["id"]
 
 
 def build_preview(project: Project, resolution: str = "full") -> dict:
@@ -43,11 +45,21 @@ def build_preview(project: Project, resolution: str = "full") -> dict:
 
 def export_gcode(project: Project) -> tuple[str | None, dict, int]:
     """Returns (gcode_or_None, diagnostics, http_status). Export is blocked on
-    any hard error, unknown generator, or unvalidated printer profile."""
+    any hard error, unknown generator, or unvalidated printer profile.
+
+    A validated printer profile returns the assembled machine job (official
+    start/end templates around the generated body); `None` keeps the
+    printer-independent debug export, which has no heating or homing and is
+    not directly printable.
+    """
+    if project.printer_profile_id == _P2S_PROFILE_ID:
+        job, diagnostics = build_p2s_job(project)
+        return job, diagnostics, 200 if job is not None else 409
+
     errors, warnings = validate_project(project)
     generator = _resolve_generator(project, errors)
 
-    if project.printer_profile_id not in _ALLOWED_EXPORT_PROFILES:
+    if project.printer_profile_id is not None:
         errors.append(
             f"unknown printer profile '{project.printer_profile_id}'; export requires a "
             "profile that has passed the documented printer-validation sequence"

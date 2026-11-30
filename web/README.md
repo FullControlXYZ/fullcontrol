@@ -102,10 +102,62 @@ and the API from the same process.
 - **Diagnostics**: hard errors (red, blocking) and warnings (amber) from the
   API, plus the heuristic disclaimer — gap/contact checks are not printability
   verdicts.
-- **Export**: `Download G-code` calls the generic debug export (profile
-  `null`); non-null/unknown profiles surface the API's 409 detail. Project
-  JSON export/import round-trips the schema v2 document (v1 projects import
-  unchanged).
+- **Printer**: the export profile picker selects between the generic debug
+  export (`null` — no heating, homing or filament load, not printable) and a
+  validated machine profile (`bambu_p2s_0.4_pla_textured-pei` — official P2S
+  start/end sequences around the generated body). The list comes from
+  `GET /api/printers`. Unknown profiles surface the API's 409 detail.
+- **Export**: `Download G-code` returns the generic debug file or the
+  assembled P2S job for the selected profile. Project JSON export/import
+  round-trips the schema v2 document (v1 projects import unchanged).
+
+## Printing on a Bambu P2S
+
+The generic export has **no heating, homing or filament load** — a printer
+will follow the path with a cold nozzle and appear not to extrude. To print,
+select **Bambu Lab P2S · 0.4 mm · PLA · Textured PEI** in the Printer card
+before downloading.
+
+The assembled P2S job contains the official start/end templates (bed and
+nozzle heat, homing, AMS filament load, bed leveling, end lift/park), an
+explicit `G90`/`M83` state contract at the body boundaries, and the generated
+body centred at `(128, 128)` on the plate and lifted by the extrusion height.
+
+Recommended first print (0.4 mm nozzle, Bambu PLA, Textured PEI):
+
+| Setting | Start with | Notes |
+| --- | --- | --- |
+| Width | 0.45 mm | ~112% of the 0.4 nozzle |
+| Height | 0.2 mm | Standard layer; also the solid-wall rise |
+| Filament Ø | 1.75 mm | Bambu PLA |
+| Print speed | 40 mm/s | 0.45 × 0.2 × 40 = 3.6 mm³/s, far below the ~21 mm³/s P2S PLA limit |
+| Travel speed | 120 mm/s | Only the initial approach; 120–300 is fine |
+| Rise per turn | 0.2 mm | Solid wall; use 0.4 mm for an open mesh |
+| Design height | 20–30 mm | Test coupon before a tall print |
+| Segments per turn | 64 | 64–96 for smoother sections |
+| Ripples / amplitude | 0 / 0 | 12–24 / 0.3–0.5 mm for mesh |
+| Nozzle / bed | 220 °C / 55 °C | Textured PEI, part cooling on |
+
+Keep `risePerTurnMm` at or below ~0.8 mm with a 0.45 mm width; the diagnostics
+warn above that. Start at 0.2 mm to validate heating, flow and adhesion, then
+increase to 0.3–0.4 mm for an open mesh. The `circle_to_star` preset's 1.5 mm
+rise is intentionally airy — expect loose, weakly connected turns.
+
+The P2S profile is `statically_checked`, not hardware tested: run a supervised
+first print. Bambu Studio may warn that filaments are not mapped because a
+bare `.gcode` has no `.3mf` filament metadata; the file still contains the
+official AMS load (`M620`/`T0`) and heating commands.
+
+### Printer moves but does not extrude
+
+1. Check the Printer card: the generic profile is selected if the file has no
+   `M104`/`M140`/`G28`.
+2. Select the P2S profile and download again. The new file should contain
+   `M140 S55`, `M190 S55`, `M104`/`M109 S220`, `G28`, `M620`/`T0`, and
+   `G1 ... E` body moves.
+3. Send that file. If Bambu Studio blocks Send on the filament-mapping
+   warning, map the AMS slot or send the file through the printer's local
+   interface.
 
 ## Notes
 
@@ -113,7 +165,7 @@ and the API from the same process.
   mount. If a router is added later, revisit the mount in
   `services/api/app/main.py` (or use FastAPI's `app.frontend()`).
 - The frontend is Phase 1 of the Mesh Studio roadmap (see
-  `docs/architecture.md`). Server-side down-sampling, P2S export UI, spline
-  silhouettes, and `.3mf` packaging are deferred.
+  `docs/architecture.md`). Server-side down-sampling, spline silhouettes, and
+  `.3mf` packaging are deferred.
 - The diagnostics are heuristics, never verdicts — printability is answered by
   test prints; all presets carry "test print first" notes.
