@@ -50,13 +50,21 @@ def _wobble_delta(amplitude_mm: float, lobes: float, per_turn_phase_deg: float, 
     return amplitude_mm * math.sin(lobes * theta + math.radians(per_turn_phase_deg) * turns + math.radians(phase_deg))
 
 
-def radial_wobble_dr(amplitude_mm: float, lobes: float, per_turn_phase_deg: float, phase_deg: float, theta: float, turns: float, u: float | None = None, envelope: str = "constant") -> float:
+def radial_wobble_dr(amplitude_mm: float, lobes: float, per_turn_phase_deg: float, phase_deg: float, theta: float, turns: float, u: float | None = None, envelope: str = "constant", source: str = "sine", scale: float = 1.0, octaves: int = 1, seed: int = 0) -> float:
     """Radial wobble in mm (world-space)."""
+    if source == "noise":
+        return _noise_wobble_delta(amplitude_mm, scale, octaves, seed, theta, turns, u, envelope)
+    if source != "sine":
+        raise ValueError(f"unknown wobble source '{source}' (expected sine | noise)")
     return _delta_with_envelope(amplitude_mm, lobes, per_turn_phase_deg, phase_deg, theta, turns, u, envelope)
 
 
-def z_wobble_dz(amplitude_mm: float, lobes: float, per_turn_phase_deg: float, phase_deg: float, theta: float, turns: float, u: float | None = None, envelope: str = "constant") -> float:
+def z_wobble_dz(amplitude_mm: float, lobes: float, per_turn_phase_deg: float, phase_deg: float, theta: float, turns: float, u: float | None = None, envelope: str = "constant", source: str = "sine", scale: float = 1.0, octaves: int = 1, seed: int = 0) -> float:
     """Z wobble in mm (world-space)."""
+    if source == "noise":
+        return _noise_wobble_delta(amplitude_mm, scale, octaves, seed, theta, turns, u, envelope)
+    if source != "sine":
+        raise ValueError(f"unknown wobble source '{source}' (expected sine | noise)")
     return _delta_with_envelope(amplitude_mm, lobes, per_turn_phase_deg, phase_deg, theta, turns, u, envelope)
 
 
@@ -68,6 +76,38 @@ def _delta_with_envelope(amplitude_mm: float, lobes: float, per_turn_phase_deg: 
             raise ValueError(f"envelope '{envelope}' requires u (height fraction)")
         eff = amplitude_mm * envelope_at(envelope, u)
     return _wobble_delta(eff, lobes, per_turn_phase_deg, phase_deg, theta, turns)
+
+
+def _noise_wobble_delta(amplitude_mm: float, scale: float, octaves: int, seed: int, theta: float, turns: float, u: float | None, envelope: str) -> float:
+    """Noise-source wobble: fbm over a seeded 3D value-noise field.
+
+    The displacement is a smooth, organic function of the world path angle
+    (theta), the continuous turn coordinate and the height fraction (u) —
+    deterministic given (scale, octaves, seed), so preview and export agree.
+    The envelope scales the amplitude with height, exactly like the sine path.
+    """
+    if envelope == "constant":
+        eff = amplitude_mm
+    else:
+        if u is None:
+            raise ValueError(f"envelope '{envelope}' requires u (height fraction)")
+        eff = amplitude_mm * envelope_at(envelope, u)
+    n = _fbm_noise(scale, octaves, seed, theta, turns, u if u is not None else 0.0)
+    return eff * (2.0 * n - 1.0)
+
+
+def _fbm_noise(scale: float, octaves: int, seed: int, theta: float, turns: float, u: float) -> float:
+    """Fractional-octave seeded value noise in [0, 1] (normalized)."""
+    n = 0.0
+    amp = 1.0
+    total = 0.0
+    freq = 1.0
+    for _ in range(octaves):
+        n += amp * seeded_value_noise_3d(theta * scale * freq, turns * scale * freq, u * scale, seed)
+        total += amp
+        amp *= 0.5
+        freq *= 2.0
+    return n / total
 
 
 def _hash_2d(ix: int, iy: int, seed: int) -> int:

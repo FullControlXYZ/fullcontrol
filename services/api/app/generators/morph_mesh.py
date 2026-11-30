@@ -188,6 +188,10 @@ def _wobble_to_dict(wobble) -> Mapping | None:
         "phaseDeg": wobble.phase_deg,
         "perTurnPhaseDeg": wobble.per_turn_phase_deg,
         "envelope": wobble.envelope,
+        "source": wobble.source,
+        "scale": wobble.scale,
+        "octaves": wobble.octaves,
+        "seed": wobble.seed,
     }
 
 
@@ -285,7 +289,7 @@ def _check_radius_collapse(project: Project, ms) -> None:
             r = R * radial_fn(phi)
             if ms.radial_wobble is not None:
                 w = ms.radial_wobble
-                r += radial_wobble_dr(w.amplitude_mm, w.lobes, w.per_turn_phase_deg, w.phase_deg, theta_world, t_turn, u=u, envelope=w.envelope)
+                r += radial_wobble_dr(w.amplitude_mm, w.lobes, w.per_turn_phase_deg, w.phase_deg, theta_world, t_turn, u=u, envelope=w.envelope, source=w.source, scale=w.scale, octaves=w.octaves, seed=w.seed)
             if r < min_radius:
                 min_radius = r
 

@@ -31,6 +31,10 @@ export interface WobbleDesign {
   phaseDeg?: number;
   perTurnPhaseDeg?: number;
   envelope?: string;
+  source?: string;
+  scale?: number;
+  octaves?: number;
+  seed?: number;
 }
 
 export interface HeightModulationDesign {
@@ -189,7 +193,26 @@ function validateWobble(value: WobbleDesign | null | undefined, name: string): W
   if (!VALID_ENVELOPES.includes(envelope)) {
     throw new GeometryError(`design: ${name}.envelope must be one of [${VALID_ENVELOPES.join(", ")}], got ${String(envelope)}`);
   }
-  return { amplitudeMm: amplitude, lobes, phaseDeg: phase, perTurnPhaseDeg: perTurn, envelope };
+  const source = value.source ?? "sine";
+  if (typeof source !== "string" || !["sine", "noise"].includes(source)) {
+    throw new GeometryError(`design: ${name}.source must be one of [sine, noise], got ${String(source)}`);
+  }
+  const scale = value.scale ?? 1.0;
+  if (typeof scale !== "number" || !Number.isFinite(scale)) {
+    throw new GeometryError(`design: ${name}.scale must be a finite number, got ${String(scale)}`);
+  }
+  if (scale < 0.1 || scale > 10.0) {
+    throw new GeometryError(`design: ${name}.scale must be in [0.1, 10.0], got ${scale}`);
+  }
+  const octaves = value.octaves ?? 1;
+  if (typeof octaves !== "number" || !Number.isInteger(octaves) || octaves < 1 || octaves > 6) {
+    throw new GeometryError(`design: ${name}.octaves must be an int in [1, 6], got ${String(octaves)}`);
+  }
+  const seed = value.seed ?? 0;
+  if (typeof seed !== "number" || !Number.isInteger(seed) || seed < 0) {
+    throw new GeometryError(`design: ${name}.seed must be an int >= 0, got ${String(seed)}`);
+  }
+  return { amplitudeMm: amplitude, lobes, phaseDeg: phase, perTurnPhaseDeg: perTurn, envelope, source, scale, octaves, seed };
 }
 
 function validateTwistOscillation(value: TwistOscillationDesign | null | undefined): TwistOscillationDesign | null {
@@ -332,13 +355,13 @@ export function generatePoints(design: MorphDesign, resolution: "full" | "draft"
 
     if (d.radialWobble !== null) {
       const w = d.radialWobble;
-      r += radialWobbleDr(w.amplitudeMm, w.lobes, w.perTurnPhaseDeg ?? 0.0, w.phaseDeg ?? 0.0, thetaW, tTurn, u, w.envelope ?? "constant");
+      r += radialWobbleDr(w.amplitudeMm, w.lobes, w.perTurnPhaseDeg ?? 0.0, w.phaseDeg ?? 0.0, thetaW, tTurn, u, w.envelope ?? "constant", w.source ?? "sine", w.scale ?? 1.0, w.octaves ?? 1, w.seed ?? 0);
     }
 
     let zOut = z;
     if (d.zWobble !== null) {
       const w = d.zWobble;
-      zOut = z + zWobbleDz(w.amplitudeMm, w.lobes, w.perTurnPhaseDeg ?? 0.0, w.phaseDeg ?? 0.0, thetaW, tTurn, u, w.envelope ?? "constant");
+      zOut = z + zWobbleDz(w.amplitudeMm, w.lobes, w.perTurnPhaseDeg ?? 0.0, w.phaseDeg ?? 0.0, thetaW, tTurn, u, w.envelope ?? "constant", w.source ?? "sine", w.scale ?? 1.0, w.octaves ?? 1, w.seed ?? 0);
     }
     if (heightModulationExpr !== null) {
       const dz = heightModulationExpr.eval({ theta: thetaW, u, t: tTurn, z });
@@ -399,12 +422,12 @@ export function sectionPoints(design: MorphDesign, u: number, samples: number = 
     let r = R * radialFn(phiW);
     if (d.radialWobble !== null) {
       const w = d.radialWobble;
-      r += radialWobbleDr(w.amplitudeMm, w.lobes, w.perTurnPhaseDeg ?? 0.0, w.phaseDeg ?? 0.0, thetaW, tTurn, clamped, w.envelope ?? "constant");
+      r += radialWobbleDr(w.amplitudeMm, w.lobes, w.perTurnPhaseDeg ?? 0.0, w.phaseDeg ?? 0.0, thetaW, tTurn, clamped, w.envelope ?? "constant", w.source ?? "sine", w.scale ?? 1.0, w.octaves ?? 1, w.seed ?? 0);
     }
     let zOut = z;
     if (d.zWobble !== null) {
       const w = d.zWobble;
-      zOut = z + zWobbleDz(w.amplitudeMm, w.lobes, w.perTurnPhaseDeg ?? 0.0, w.phaseDeg ?? 0.0, thetaW, tTurn, clamped, w.envelope ?? "constant");
+      zOut = z + zWobbleDz(w.amplitudeMm, w.lobes, w.perTurnPhaseDeg ?? 0.0, w.phaseDeg ?? 0.0, thetaW, tTurn, clamped, w.envelope ?? "constant", w.source ?? "sine", w.scale ?? 1.0, w.octaves ?? 1, w.seed ?? 0);
     }
     if (heightModulationExpr !== null) {
       const dz = heightModulationExpr.eval({ theta: thetaW, u: clamped, t: tTurn, z });

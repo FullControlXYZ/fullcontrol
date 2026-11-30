@@ -180,13 +180,16 @@ class TwistParams(CamelModel):
 
 
 class WobbleParams(CamelModel):
-    """Sinusoidal wobble, same formula for radial and z wobble:
+    """Sinusoidal or noise-source wobble, same formula for radial and z wobble:
 
-        delta = amplitudeMm * envelope(u) * sin(lobes * theta + perTurnPhaseDeg * turns + phaseDeg)
+        sine (default): delta = amplitudeMm * envelope(u) * sin(lobes * theta + perTurnPhaseDeg * turns + phaseDeg)
+        noise: delta = amplitudeMm * envelope(u) * (2*fbm(theta, turns, u) - 1)
 
-    The envelope scales the amplitude with height so oscillations fade in/out
-    instead of running uniformly top to bottom (constant | taperIn | taperOut |
-    bell | sine).
+    where fbm is a fractional-octave seeded value noise over a 3D field. The
+    noise path is deterministic given (scale, octaves, seed), so preview and
+    export agree. The envelope scales the amplitude with height so oscillations
+    fade in/out instead of running uniformly top to bottom
+    (constant | taperIn | taperOut | bell | sine).
     """
 
     amplitude_mm: float = Field(ge=0.0, le=100.0)
@@ -194,6 +197,10 @@ class WobbleParams(CamelModel):
     phase_deg: float = Field(default=0.0, ge=-360.0, le=360.0)
     per_turn_phase_deg: float = Field(default=0.0, ge=-360.0, le=360.0)
     envelope: Literal["constant", "taperIn", "taperOut", "bell", "sine"] = "constant"
+    source: Literal["sine", "noise"] = "sine"
+    scale: float = Field(default=1.0, ge=0.1, le=10.0)
+    octaves: int = Field(default=1, ge=1, le=6)
+    seed: int = Field(default=0, ge=0)
 
 
 class HeightModulation(CamelModel):

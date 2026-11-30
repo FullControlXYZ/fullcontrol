@@ -372,7 +372,40 @@ def _anisotropic_scale_vase():
     }
 
 
+def _noise_wobble_vase():
+    return {
+        "id": "noise_wobble_vase",
+        "description": "Noise-source wobble: seeded fbm displacement (radial + z)",
+        "resolution": "full",
+        "design": {
+            "heightMm": 12.0,
+            "profile": [
+                {"heightFraction": 0.0, "radiusMm": 8.0},
+                {"heightFraction": 1.0, "radiusMm": 8.0},
+            ],
+            "risePerTurnMm": 1.5,
+            "startAngleDeg": 0.0,
+            "segmentsPerTurn": 48,
+            "keyframes": [
+                {"heightFraction": 0.0, "rotationDeg": 0.0, "easing": "smoothstep",
+                 "shape": {"kind": "superformula", "m": 4, "a": 1, "b": 1, "n1": 2, "n2": 2, "n3": 2},
+                 "scaleX": 1.0, "scaleY": 1.0},
+                {"heightFraction": 1.0, "rotationDeg": 0.0, "easing": "smoothstep",
+                 "shape": {"kind": "superformula", "m": 4, "a": 1, "b": 1, "n1": 2, "n2": 2, "n3": 2},
+                 "scaleX": 1.0, "scaleY": 1.0},
+            ],
+            "twistPerTurnDeg": 4.0,
+            "radialWobble": {"amplitudeMm": 1.5, "lobes": 6.0, "phaseDeg": 0.0, "perTurnPhaseDeg": 0.0, "envelope": "constant", "source": "noise", "scale": 2.0, "octaves": 3, "seed": 7},
+            "zWobble": {"amplitudeMm": 0.8, "lobes": 6.0, "phaseDeg": 0.0, "perTurnPhaseDeg": 0.0, "envelope": "constant", "source": "noise", "scale": 1.5, "octaves": 2, "seed": 11},
+            "heightModulation": None,
+            "thetaWarp": None,
+            "twistOscillation": None,
+        },
+    }
+
+
 FIXTURES = [
+    _noise_wobble_vase(),
     _anisotropic_scale_vase(),
     _twist_oscillation_vase(),
     _theta_warp_vase(),

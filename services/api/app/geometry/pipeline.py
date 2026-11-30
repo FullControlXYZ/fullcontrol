@@ -144,6 +144,7 @@ def _validate_design(design: Mapping) -> Dict:
 
 
 _VALID_ENVELOPES = ("constant", "taperIn", "taperOut", "bell", "sine")
+_VALID_SOURCES = ("sine", "noise")
 
 
 def _validate_wobble(value, name):
@@ -162,12 +163,28 @@ def _validate_wobble(value, name):
     envelope = value.get("envelope", "constant")
     if not isinstance(envelope, str) or envelope not in _VALID_ENVELOPES:
         raise GeometryError(f"design: {name}.envelope must be one of {_VALID_ENVELOPES}, got {envelope!r}")
+    source = value.get("source", "sine")
+    if not isinstance(source, str) or source not in _VALID_SOURCES:
+        raise GeometryError(f"design: {name}.source must be one of {_VALID_SOURCES}, got {source!r}")
+    scale = _require_finite(value.get("scale", 1.0), "scale", f"design.{name}")
+    if scale < 0.1 or scale > 10.0:
+        raise GeometryError(f"design: {name}.scale must be in [0.1, 10.0], got {scale}")
+    octaves = value.get("octaves", 1)
+    if isinstance(octaves, bool) or not isinstance(octaves, int) or octaves < 1 or octaves > 6:
+        raise GeometryError(f"design: {name}.octaves must be an int in [1, 6], got {octaves!r}")
+    seed = value.get("seed", 0)
+    if isinstance(seed, bool) or not isinstance(seed, int) or seed < 0:
+        raise GeometryError(f"design: {name}.seed must be an int >= 0, got {seed!r}")
     return {
         "amplitudeMm": amplitude,
         "lobes": lobes,
         "phaseDeg": phase,
         "perTurnPhaseDeg": per_turn,
         "envelope": envelope,
+        "source": source,
+        "scale": scale,
+        "octaves": octaves,
+        "seed": seed,
     }
 
 
@@ -323,12 +340,12 @@ def generate_points(design: Mapping, resolution: str = "full") -> List[Point3]:
 
         if d["radialWobble"] is not None:
             w = d["radialWobble"]
-            r += radial_wobble_dr(w["amplitudeMm"], w["lobes"], w["perTurnPhaseDeg"], w["phaseDeg"], theta_w, t_turn, u=u, envelope=w["envelope"])
+            r += radial_wobble_dr(w["amplitudeMm"], w["lobes"], w["perTurnPhaseDeg"], w["phaseDeg"], theta_w, t_turn, u=u, envelope=w["envelope"], source=w["source"], scale=w["scale"], octaves=w["octaves"], seed=w["seed"])
 
         z_out = z
         if d["zWobble"] is not None:
             w = d["zWobble"]
-            z_out = z + z_wobble_dz(w["amplitudeMm"], w["lobes"], w["perTurnPhaseDeg"], w["phaseDeg"], theta_w, t_turn, u=u, envelope=w["envelope"])
+            z_out = z + z_wobble_dz(w["amplitudeMm"], w["lobes"], w["perTurnPhaseDeg"], w["phaseDeg"], theta_w, t_turn, u=u, envelope=w["envelope"], source=w["source"], scale=w["scale"], octaves=w["octaves"], seed=w["seed"])
         if height_modulation_expr is not None:
             dz = height_modulation_expr.eval({"theta": theta_w, "u": u, "t": t_turn, "z": z})
             if not math.isfinite(dz):
@@ -397,11 +414,11 @@ def section_points(design: Mapping, u: float, samples: int = 128) -> List[Point3
         r = R * radial_fn(phi_w)
         if d["radialWobble"] is not None:
             w = d["radialWobble"]
-            r += radial_wobble_dr(w["amplitudeMm"], w["lobes"], w["perTurnPhaseDeg"], w["phaseDeg"], theta_w, t_turn, u=u, envelope=w["envelope"])
+            r += radial_wobble_dr(w["amplitudeMm"], w["lobes"], w["perTurnPhaseDeg"], w["phaseDeg"], theta_w, t_turn, u=u, envelope=w["envelope"], source=w["source"], scale=w["scale"], octaves=w["octaves"], seed=w["seed"])
         z_out = z
         if d["zWobble"] is not None:
             w = d["zWobble"]
-            z_out = z + z_wobble_dz(w["amplitudeMm"], w["lobes"], w["perTurnPhaseDeg"], w["phaseDeg"], theta_w, t_turn, u=u, envelope=w["envelope"])
+            z_out = z + z_wobble_dz(w["amplitudeMm"], w["lobes"], w["perTurnPhaseDeg"], w["phaseDeg"], theta_w, t_turn, u=u, envelope=w["envelope"], source=w["source"], scale=w["scale"], octaves=w["octaves"], seed=w["seed"])
         if height_modulation_expr is not None:
             dz = height_modulation_expr.eval({"theta": theta_w, "u": u, "t": t_turn, "z": z})
             if not math.isfinite(dz):

@@ -78,7 +78,13 @@ export function radialWobbleDr(
   turns: number,
   u?: number,
   envelope: string = "constant",
+  source: string = "sine",
+  scale: number = 1.0,
+  octaves: number = 1,
+  seed: number = 0,
 ): number {
+  if (source === "noise") return noiseWobbleDelta(amplitudeMm, scale, octaves, seed, theta, turns, u, envelope);
+  if (source !== "sine") throw new Error(`unknown wobble source '${source}' (expected sine | noise)`);
   return deltaWithEnvelope(amplitudeMm, lobes, perTurnPhaseDeg, phaseDeg, theta, turns, u, envelope);
 }
 
@@ -92,8 +98,49 @@ export function zWobbleDz(
   turns: number,
   u?: number,
   envelope: string = "constant",
+  source: string = "sine",
+  scale: number = 1.0,
+  octaves: number = 1,
+  seed: number = 0,
 ): number {
+  if (source === "noise") return noiseWobbleDelta(amplitudeMm, scale, octaves, seed, theta, turns, u, envelope);
+  if (source !== "sine") throw new Error(`unknown wobble source '${source}' (expected sine | noise)`);
   return deltaWithEnvelope(amplitudeMm, lobes, perTurnPhaseDeg, phaseDeg, theta, turns, u, envelope);
+}
+
+function noiseWobbleDelta(
+  amplitudeMm: number,
+  scale: number,
+  octaves: number,
+  seed: number,
+  theta: number,
+  turns: number,
+  u: number | undefined,
+  envelope: string,
+): number {
+  let eff: number;
+  if (envelope === "constant") {
+    eff = amplitudeMm;
+  } else {
+    if (u === undefined) throw new Error(`envelope '${envelope}' requires u (height fraction)`);
+    eff = amplitudeMm * envelopeAt(envelope, u);
+  }
+  const n = fbmNoise(scale, octaves, seed, theta, turns, u ?? 0.0);
+  return eff * (2.0 * n - 1.0);
+}
+
+function fbmNoise(scale: number, octaves: number, seed: number, theta: number, turns: number, u: number): number {
+  let n = 0.0;
+  let amp = 1.0;
+  let total = 0.0;
+  let freq = 1.0;
+  for (let i = 0; i < octaves; i++) {
+    n += amp * seededValueNoise3d(theta * scale * freq, turns * scale * freq, u * scale, seed);
+    total += amp;
+    amp *= 0.5;
+    freq *= 2.0;
+  }
+  return n / total;
 }
 
 /** Deterministic 32-bit hash of a 2D integer lattice coordinate. */

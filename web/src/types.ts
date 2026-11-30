@@ -95,6 +95,14 @@ export interface WobbleParams {
   perTurnPhaseDeg: number;
   /** Envelope applied to the amplitude with height: constant (default) | taperIn | taperOut | bell | sine */
   envelope?: WobbleEnvelope;
+  /** Source of the displacement: sine (default) | noise (seeded value noise) */
+  source?: "sine" | "noise";
+  /** Noise frequency scale (noise source only) */
+  scale?: number;
+  /** Fractional-octave count for the noise source (1..6) */
+  octaves?: number;
+  /** Seed for the noise source (deterministic) */
+  seed?: number;
 }
 
 export type WobbleEnvelope = "constant" | "taperIn" | "taperOut" | "bell" | "sine";

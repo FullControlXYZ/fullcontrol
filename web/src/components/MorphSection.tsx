@@ -427,6 +427,23 @@ export default function MorphSection({ morphShape, selected, onSelectChange, onC
                 <option value="sine">Sine (peaks at 25% height)</option>
               </select>
             </label>
+            <label className="field">
+              <span className="field-label">Source</span>
+              <select
+                value={morphShape.radialWobble.source ?? "sine"}
+                onChange={(e) => updateWobble("radialWobble", { source: e.target.value as "sine" | "noise" })}
+              >
+                <option value="sine">Sine</option>
+                <option value="noise">Noise (seeded)</option>
+              </select>
+            </label>
+            {(morphShape.radialWobble.source ?? "sine") === "noise" && (
+              <div className="field-row">
+                <NumberField label="Scale" value={morphShape.radialWobble.scale ?? 1.0} min={0.1} max={10} step={0.1} onChange={(v) => updateWobble("radialWobble", { scale: v })} />
+                <NumberField label="Octaves" value={morphShape.radialWobble.octaves ?? 1} min={1} max={6} step={1} onChange={(v) => updateWobble("radialWobble", { octaves: v })} />
+                <NumberField label="Seed" value={morphShape.radialWobble.seed ?? 0} min={0} max={99999} step={1} onChange={(v) => updateWobble("radialWobble", { seed: v })} />
+              </div>
+            )}
           </>
         )}
       </div>
@@ -460,6 +477,23 @@ export default function MorphSection({ morphShape, selected, onSelectChange, onC
                 <option value="sine">Sine (peaks at 25% height)</option>
               </select>
             </label>
+            <label className="field">
+              <span className="field-label">Source</span>
+              <select
+                value={morphShape.zWobble.source ?? "sine"}
+                onChange={(e) => updateWobble("zWobble", { source: e.target.value as "sine" | "noise" })}
+              >
+                <option value="sine">Sine</option>
+                <option value="noise">Noise (seeded)</option>
+              </select>
+            </label>
+            {(morphShape.zWobble.source ?? "sine") === "noise" && (
+              <div className="field-row">
+                <NumberField label="Scale" value={morphShape.zWobble.scale ?? 1.0} min={0.1} max={10} step={0.1} onChange={(v) => updateWobble("zWobble", { scale: v })} />
+                <NumberField label="Octaves" value={morphShape.zWobble.octaves ?? 1} min={1} max={6} step={1} onChange={(v) => updateWobble("zWobble", { octaves: v })} />
+                <NumberField label="Seed" value={morphShape.zWobble.seed ?? 0} min={0} max={99999} step={1} onChange={(v) => updateWobble("zWobble", { seed: v })} />
+              </div>
+            )}
           </>
         )}
       </div>

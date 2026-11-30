@@ -36,6 +36,10 @@ export function projectToDesign(project: Project): MorphDesign | null {
           phaseDeg: ms.radialWobble.phaseDeg,
           perTurnPhaseDeg: ms.radialWobble.perTurnPhaseDeg,
           envelope: ms.radialWobble.envelope ?? "constant",
+          source: ms.radialWobble.source ?? "sine",
+          scale: ms.radialWobble.scale ?? 1.0,
+          octaves: ms.radialWobble.octaves ?? 1,
+          seed: ms.radialWobble.seed ?? 0,
         }
       : null,
     zWobble: ms.zWobble
@@ -45,6 +49,10 @@ export function projectToDesign(project: Project): MorphDesign | null {
           phaseDeg: ms.zWobble.phaseDeg,
           perTurnPhaseDeg: ms.zWobble.perTurnPhaseDeg,
           envelope: ms.zWobble.envelope ?? "constant",
+          source: ms.zWobble.source ?? "sine",
+          scale: ms.zWobble.scale ?? 1.0,
+          octaves: ms.zWobble.octaves ?? 1,
+          seed: ms.zWobble.seed ?? 0,
         }
       : null,
     heightModulation: ms.heightModulation ? { expression: ms.heightModulation.expression } : null,
