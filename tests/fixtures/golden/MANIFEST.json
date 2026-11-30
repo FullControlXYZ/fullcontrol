@@ -25,6 +25,12 @@
    "kind": "pipeline"
   },
   {
+   "id": "expression_vase",
+   "description": "Expression shape (safe typed math, no eval) morphs to a scalloped star with continuous twist",
+   "resolution": "full",
+   "kind": "pipeline"
+  },
+  {
    "id": "expression_shape",
    "description": "Expression engine: several expressions sampled over a theta/u/t/z grid",
    "resolution": null,

@@ -34,11 +34,13 @@ from app.geometry.morph import KeyframeTrack
 from app.geometry.twist import continuous_twist_deg
 from app.geometry.wobble import radial_wobble_dr
 from app.schemas.project import (
+    ExpressionShape,
     FourierShape,
     PolygonShape,
     Project,
     SuperformulaShape,
 )
+from app.geometry.shapes import validate_expression_shape
 
 
 class MorphMeshGenerator:
@@ -51,6 +53,14 @@ class MorphMeshGenerator:
         if ms is None:
             errors.append("morph-mesh requires a morphShape block")
             return errors
+
+        # Expression shapes: parse + 256-theta finite/positive check (blocking).
+        for i, kf in enumerate(ms.keyframes):
+            if isinstance(kf.shape, ExpressionShape):
+                try:
+                    validate_expression_shape({"kind": "expression", "expression": kf.shape.expression})
+                except GeometryError as exc:
+                    errors.append(f"keyframe {i} ({kf.height_fraction:.2f}): {exc}")
 
         # Radius collapse (cheap pre-check): sample the section at several
         # heights and verify the radius never drives the path through the axis.
@@ -137,6 +147,11 @@ def shape_to_plain_dict(shape) -> Mapping:
             "kind": "polygon",
             "sides": shape.sides,
             "cornerRadiusMm": shape.corner_radius_mm,
+        }
+    if isinstance(shape, ExpressionShape):
+        return {
+            "kind": "expression",
+            "expression": shape.expression,
         }
     raise GenerationError([f"unsupported shape kind: {type(shape).__name__}"])
 

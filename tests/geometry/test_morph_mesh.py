@@ -26,12 +26,12 @@ def test_generator_registered(generator):
     assert generator.version == 1
 
 
-@pytest.mark.parametrize("name", ["circle_to_star", "polygon_to_blob_twist", "wobble_vase"])
+@pytest.mark.parametrize("name", ["circle_to_star", "polygon_to_blob_twist", "wobble_vase", "expression_star_vase"])
 def test_presets_validate(generator, name):
     assert generator.validate(_preset(name)) == []
 
 
-@pytest.mark.parametrize("name", ["circle_to_star", "polygon_to_blob_twist", "wobble_vase"])
+@pytest.mark.parametrize("name", ["circle_to_star", "polygon_to_blob_twist", "wobble_vase", "expression_star_vase"])
 def test_presets_generate_single_extruding_path(generator, name):
     from app.fullcontrol_adapter import steps_to_preview
 
@@ -112,4 +112,33 @@ def test_keyframes_must_cover_zero_and_one_by_schema():
     data = json.loads((ROOT / "presets" / "circle_to_star.json").read_text())
     data["morphShape"]["keyframes"][0]["heightFraction"] = 0.25
     with pytest.raises(Exception):
+        Project.model_validate(data)
+
+
+def test_expression_shape_generates_points(generator):
+    project = _preset("expression_star_vase")
+    steps = generator.generate(project)
+    assert len(steps) > 0
+    xs = [s.x for s in steps if hasattr(s, "x")]
+    ys = [s.y for s in steps if hasattr(s, "y")]
+    assert all(math.isfinite(x) for x in xs)
+    assert all(math.isfinite(y) for y in ys)
+    assert max(xs) - min(xs) > 1.0  # real silhouette, not a degenerate point
+
+
+def test_expression_shape_blocks_non_positive_radius(generator):
+    project = _preset("expression_star_vase")
+    data = project.model_dump()
+    data["morph_shape"]["keyframes"][0]["shape"] = {"kind": "expression", "expression": "sin(theta)"}
+    project = Project.model_validate(data)
+    errors = generator.validate(project)
+    assert any("sin(theta)" in e and "theta" in e for e in errors)
+
+
+def test_expression_shape_blocks_parse_error(generator):
+    project = _preset("expression_star_vase")
+    data = project.model_dump()
+    data["morph_shape"]["keyframes"][0]["shape"] = {"kind": "expression", "expression": "bogus_ident + 1"}
+    # schema-level validation must reject this at model_validate time
+    with pytest.raises(Exception, match="invalid expression"):
         Project.model_validate(data)

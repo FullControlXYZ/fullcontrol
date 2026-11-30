@@ -67,7 +67,13 @@ export interface PolygonShape {
   cornerRadiusMm: number;
 }
 
-export type ShapeBlock = SuperformulaShape | FourierShape | PolygonShape;
+export interface ExpressionShape {
+  kind: "expression";
+  /** Safe expression of the section angle — see expr.ts for the grammar. Never eval. */
+  expression: string;
+}
+
+export type ShapeBlock = SuperformulaShape | FourierShape | PolygonShape | ExpressionShape;
 
 export interface MorphKeyframe {
   heightFraction: number;

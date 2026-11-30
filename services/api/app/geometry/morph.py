@@ -23,7 +23,7 @@ from __future__ import annotations
 import math
 from typing import Callable, Dict, List, Mapping, Sequence, Tuple
 
-from .shapes import GeometryError, fourier, polygon, superformula
+from .shapes import GeometryError, expression, fourier, polygon, superformula
 
 Point2 = Tuple[float, float]
 
@@ -52,7 +52,9 @@ def shape_radial_fn(shape: Mapping) -> Callable[[float], float]:
         return fourier(shape["baseRadiusMm"], shape.get("harmonics", []))
     if kind == "polygon":
         return polygon(shape["sides"], shape.get("cornerRadiusMm", 0.0))
-    raise GeometryError(f"unknown shape kind '{kind}' (expected superformula, fourier, polygon)")
+    if kind == "expression":
+        return expression(shape["expression"])
+    raise GeometryError(f"unknown shape kind '{kind}' (expected superformula, fourier, polygon, expression)")
 
 
 def _feature_angle(radial_fn: Callable[[float], float], samples: int = 256) -> float:

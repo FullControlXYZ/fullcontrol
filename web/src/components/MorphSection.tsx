@@ -8,8 +8,9 @@
  */
 
 import { useMemo, useRef, useState } from "react";
-import type { EasingName, FourierShape, FourierHarmonic, MorphKeyframe, MorphShape, PolygonShape, ShapeBlock, SuperformulaShape, WobbleParams } from "../types";
+import type { EasingName, ExpressionShape, FourierShape, FourierHarmonic, MorphKeyframe, MorphShape, PolygonShape, ShapeBlock, SuperformulaShape, WobbleParams } from "../types";
 import NumberField from "./NumberField";
+import ExpressionParamEditor from "./ExpressionParamEditor";
 
 interface MorphSectionProps {
   morphShape: MorphShape;
@@ -32,6 +33,8 @@ function defaultShape(kind: ShapeBlock["kind"]): ShapeBlock {
       return { kind: "fourier", baseRadiusMm: 1, harmonics: [{ k: 3, amplitudeMm: 0.2, phaseDeg: 0 }] };
     case "polygon":
       return { kind: "polygon", sides: 5, cornerRadiusMm: 0 };
+    case "expression":
+      return { kind: "expression", expression: "2 + 0.5*sin(3*theta)" };
   }
 }
 
@@ -247,6 +250,7 @@ export default function MorphSection({ morphShape, onChange }: MorphSectionProps
           <option value="superformula">Superformula</option>
           <option value="fourier">Fourier</option>
           <option value="polygon">Polygon</option>
+          <option value="expression">Expression</option>
         </select>
       </label>
 
@@ -299,6 +303,15 @@ export default function MorphSection({ morphShape, onChange }: MorphSectionProps
             <NumberField label="Sides" value={(kf.shape as PolygonShape).sides} min={3} max={64} step={1} onChange={(v) => updateShape({ sides: Math.round(v) })} />
             <NumberField label="Corner radius" value={(kf.shape as PolygonShape).cornerRadiusMm} min={0} max={50} step={0.01} unit="mm" onChange={(v) => updateShape({ cornerRadiusMm: v })} />
           </div>
+        </div>
+      )}
+
+      {kf.shape.kind === "expression" && (
+        <div className="shape-editor">
+          <ExpressionParamEditor
+            value={(kf.shape as ExpressionShape).expression}
+            onChange={(v) => updateShape({ expression: v })}
+          />
         </div>
       )}
 

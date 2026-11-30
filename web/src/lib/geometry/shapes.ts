@@ -18,10 +18,15 @@
  *     sides (int >= 3) and cornerRadiusMm (>= 0, in shape units). The sharp
  *     polygon is normalized so its mean radius over a full turn is 1.0; the
  *     corner radius is then a fraction of that unit (mm at unit scale).
+ *   - `expression`: star-shaped section defined by a safe expression of the
+ *     section angle — see expr.ts for the grammar, variables and limits.
+ *     Compiled once, evaluated N times. Never eval.
  *
  * No FullControl, no numpy, no I/O. The algorithm is comment-identical to the
  * Python core; the shared golden vectors prove the two implementations agree.
  */
+
+import { Expr } from "./expr.ts";
 
 export class GeometryError extends Error {}
 
@@ -196,6 +201,44 @@ function polygonOutline(vertices: Array<[number, number]>, rho: number): Outline
 }
 
 /** Regular n-gon (normalized to mean radius 1.0) with circular-arc corners. */
+/** Expression shape: compile the expression once, evaluate N times. */
+export function expression(source: string): Shape {
+  const compiled = new Expr(source);
+
+  return (theta: number): number => {
+    const val = compiled.eval({ theta });
+    if (!Number.isFinite(val) || val <= 0.0) {
+      throw new GeometryError(`expression: non-finite/non-positive radius at theta=${theta}`);
+    }
+    return val;
+  };
+}
+
+/** Blocking validation for an expression shape (256 theta samples, u=0). */
+export function validateExpressionShape(shape: Record<string, unknown>): void {
+  const source = typeof shape === "object" && shape !== null ? (shape as { expression?: unknown }).expression : undefined;
+  if (typeof source !== "string" || !source.trim()) {
+    throw new GeometryError("expression: expression must be a non-empty string");
+  }
+  const compiled = new Expr(source);
+  for (let i = 0; i < 256; i++) {
+    const theta = (2.0 * Math.PI * i) / 256;
+    let val: number;
+    try {
+      val = compiled.eval({ theta });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      throw new GeometryError(`expression '${source}': evaluation failed at theta=${theta.toFixed(4)}: ${msg}`);
+    }
+    if (!Number.isFinite(val)) {
+      throw new GeometryError(`expression '${source}': non-finite radius at theta=${theta.toFixed(4)}`);
+    }
+    if (val <= 0.0) {
+      throw new GeometryError(`expression '${source}': radius must be > 0 at theta=${theta.toFixed(4)}, got ${val}`);
+    }
+  }
+}
+
 export function polygon(sides: number, cornerRadiusMm: number): Shape {
   if (!Number.isInteger(sides) || sides < 3 || sides > 64) {
     throw new GeometryError(`polygon: sides must be an int in [3, 64], got ${sides}`);

@@ -190,11 +190,39 @@ def _expression_shape():
     }
 
 
+def _expression_vase():
+    return {
+        "id": "expression_vase",
+        "description": "Expression shape (safe typed math, no eval) morphs to a scalloped star with continuous twist",
+        "resolution": "full",
+        "design": {
+            "heightMm": 12.0,
+            "profile": [
+                {"heightFraction": 0.0, "radiusMm": 8.0},
+                {"heightFraction": 1.0, "radiusMm": 8.0},
+            ],
+            "risePerTurnMm": 1.5,
+            "startAngleDeg": 0.0,
+            "segmentsPerTurn": 48,
+            "keyframes": [
+                {"heightFraction": 0.0, "rotationDeg": 0.0, "easing": "smoothstep",
+                 "shape": {"kind": "expression", "expression": "2 + 0.6*sin(3*theta)"}},
+                {"heightFraction": 1.0, "rotationDeg": 0.0, "easing": "smoothstep",
+                 "shape": {"kind": "expression", "expression": "2 + 1.1*sin(5*theta) + 0.35*cos(7*theta)"}},
+            ],
+            "twistPerTurnDeg": 8.0,
+            "radialWobble": None,
+            "zWobble": None,
+        },
+    }
+
+
 FIXTURES = [
     _circle_to_star(),
     _polygon_to_blob_twist(),
     _wobble_vase(),
     _z_wobble(),
+    _expression_vase(),
 ]
 EXPRESSION_FIXTURES = [
     _expression_shape(),

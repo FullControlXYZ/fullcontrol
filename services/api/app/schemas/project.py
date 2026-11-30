@@ -127,8 +127,32 @@ class PolygonShape(CamelModel):
     corner_radius_mm: float = Field(default=0.0, ge=0.0, le=50.0)
 
 
+class ExpressionShape(CamelModel):
+    """Star-shaped section defined by a safe expression of the section angle.
+
+    The expression is a radial function r(theta) — see
+    services/api/app/geometry/expr.py for the grammar, variables and limits.
+    It is evaluated at u=0, t=0, z=0 (the shape is static; u/t/z exist in the
+    grammar for the height-modulation and theta-warp layers). Never eval.
+    """
+
+    kind: Literal["expression"]
+    expression: str = Field(min_length=1, max_length=512)
+
+    @field_validator("expression")
+    @classmethod
+    def validate_expression_parses(cls, value):
+        from app.geometry.expr import Expr
+        from app.geometry.shapes import GeometryError
+        try:
+            Expr(value)
+        except GeometryError as exc:
+            raise ValueError(f"invalid expression: {exc}") from exc
+        return value
+
+
 ShapeBlock = Annotated[
-    Union[SuperformulaShape, FourierShape, PolygonShape],
+    Union[SuperformulaShape, FourierShape, PolygonShape, ExpressionShape],
     Field(discriminator="kind"),
 ]
 

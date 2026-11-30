@@ -17,11 +17,11 @@
  * maximum-radius feature matches the first shape's maximum-radius feature.
  */
 
-import { GeometryError, fourier, polygon, superformula, type Shape, type FourierHarmonic } from "./shapes.ts";
+import { GeometryError, expression, fourier, polygon, superformula, type Shape, type FourierHarmonic } from "./shapes.ts";
 import type { Point2 } from "./section.ts";
 
 export interface ShapeRecord {
-  kind: "superformula" | "fourier" | "polygon";
+  kind: "superformula" | "fourier" | "polygon" | "expression";
   m?: number;
   a?: number;
   b?: number;
@@ -32,6 +32,7 @@ export interface ShapeRecord {
   harmonics?: FourierHarmonic[];
   sides?: number;
   cornerRadiusMm?: number;
+  expression?: string;
 }
 
 export interface KeyframeRecord {
@@ -69,7 +70,10 @@ export function shapeRadialFn(shape: ShapeRecord): Shape {
   if (shape.kind === "polygon") {
     return polygon(shape.sides as number, (shape.cornerRadiusMm as number) ?? 0.0);
   }
-  throw new GeometryError(`unknown shape kind '${shape.kind}' (expected superformula, fourier, polygon)`);
+  if (shape.kind === "expression") {
+    return expression(shape.expression as string);
+  }
+  throw new GeometryError(`unknown shape kind '${shape.kind}' (expected superformula, fourier, polygon, expression)`);
 }
 
 function featureAngle(radialFn: Shape, samples: number = 256): number {
