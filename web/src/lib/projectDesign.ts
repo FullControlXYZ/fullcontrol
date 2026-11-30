@@ -58,5 +58,7 @@ export function projectToDesign(project: Project): MorphDesign | null {
     heightModulation: ms.heightModulation ? { expression: ms.heightModulation.expression } : null,
     thetaWarp: ms.thetaWarp ? { expression: ms.thetaWarp.expression } : null,
     twistOscillation: ms.twistOscillation ? { amplitudeDeg: ms.twistOscillation.amplitudeDeg, cycles: ms.twistOscillation.cycles, phaseDeg: ms.twistOscillation.phaseDeg } : null,
+    blendMode: ms.blendMode ?? "radius",
+    blendExponent: ms.blendExponent ?? 1.0,
   };
 }

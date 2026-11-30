@@ -273,6 +273,8 @@ class MorphShape(CamelModel):
     height_modulation: HeightModulation | None = None
     theta_warp: ThetaWarp | None = None
     twist_oscillation: TwistOscillation | None = None
+    blend_mode: Literal["radius", "cartesian", "superellipse"] = "radius"
+    blend_exponent: float = Field(default=1.0, ge=1.0, le=8.0)
 
     @model_validator(mode="after")
     def validate_keyframe_track(self):

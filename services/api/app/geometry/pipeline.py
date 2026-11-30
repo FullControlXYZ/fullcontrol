@@ -110,6 +110,13 @@ def _validate_design(design: Mapping) -> Dict:
         scale_x = _validate_scale(kf.get("scaleX", 1.0), "scaleX", frac)
         scale_y = _validate_scale(kf.get("scaleY", 1.0), "scaleY", frac)
         keyframes.append({"heightFraction": frac, "rotationDeg": rotation, "easing": easing, "shape": shape, "scaleX": scale_x, "scaleY": scale_y})
+    blend_mode = design.get("blendMode", "radius")
+    if not isinstance(blend_mode, str) or blend_mode not in ("radius", "cartesian", "superellipse"):
+        raise GeometryError(f"design: blendMode must be one of [radius, cartesian, superellipse], got {blend_mode!r}")
+    blend_exponent = _require_finite(design.get("blendExponent", 1.0), "blendExponent", "design")
+    if blend_exponent < 1.0 or blend_exponent > 8.0:
+        raise GeometryError(f"design: blendExponent must be in [1.0, 8.0], got {blend_exponent}")
+
     keyframes.sort(key=lambda k: k["heightFraction"])
     kf_fracs = [k["heightFraction"] for k in keyframes]
     for i in range(1, len(kf_fracs)):
@@ -140,6 +147,8 @@ def _validate_design(design: Mapping) -> Dict:
         "heightModulation": height_modulation,
         "thetaWarp": theta_warp,
         "twistOscillation": twist_oscillation,
+        "blendMode": blend_mode,
+        "blendExponent": blend_exponent,
     }
 
 
@@ -305,7 +314,7 @@ def generate_points(design: Mapping, resolution: str = "full") -> List[Point3]:
     n_points = math.ceil(d["totalTurns"] * segments_per_turn) + 1
     radius_at = _silhouette_radius_fn(d["profile"], d["heightMm"])
     start_angle_rad = math.radians(d["startAngleDeg"])
-    track = KeyframeTrack(d["keyframes"])
+    track = KeyframeTrack(d["keyframes"], d["blendMode"], d["blendExponent"])
     height_modulation_expr = None
     if d["heightModulation"] is not None:
         height_modulation_expr = Expr(d["heightModulation"]["expression"])
@@ -382,7 +391,7 @@ def section_points(design: Mapping, u: float, samples: int = 128) -> List[Point3
     radius_at = _silhouette_radius_fn(d["profile"], d["heightMm"])
     R = radius_at(z)
 
-    track = KeyframeTrack(d["keyframes"])
+    track = KeyframeTrack(d["keyframes"], d["blendMode"], d["blendExponent"])
     tracked = track.evaluate(u)
     radial_fn = tracked["radial_fn"]
     rotation_deg = tracked["rotation_deg"]

@@ -404,7 +404,42 @@ def _noise_wobble_vase():
     }
 
 
+def _blend_mode_vase():
+    return {
+        "id": "blend_mode_vase",
+        "description": "Superellipse blend (k=4): metaball-like bulging between circle and star",
+        "resolution": "full",
+        "design": {
+            "heightMm": 12.0,
+            "profile": [
+                {"heightFraction": 0.0, "radiusMm": 8.0},
+                {"heightFraction": 1.0, "radiusMm": 8.0},
+            ],
+            "risePerTurnMm": 1.5,
+            "startAngleDeg": 0.0,
+            "segmentsPerTurn": 48,
+            "keyframes": [
+                {"heightFraction": 0.0, "rotationDeg": 0.0, "easing": "smoothstep",
+                 "shape": {"kind": "superformula", "m": 4, "a": 1, "b": 1, "n1": 2, "n2": 2, "n3": 2},
+                 "scaleX": 1.0, "scaleY": 1.0},
+                {"heightFraction": 1.0, "rotationDeg": 0.0, "easing": "smoothstep",
+                 "shape": {"kind": "superformula", "m": 5, "a": 1, "b": 1, "n1": 1, "n2": 1, "n3": 1},
+                 "scaleX": 1.0, "scaleY": 1.0},
+            ],
+            "twistPerTurnDeg": 4.0,
+            "radialWobble": None,
+            "zWobble": None,
+            "heightModulation": None,
+            "thetaWarp": None,
+            "twistOscillation": None,
+            "blendMode": "superellipse",
+            "blendExponent": 4.0,
+        },
+    }
+
+
 FIXTURES = [
+    _blend_mode_vase(),
     _noise_wobble_vase(),
     _anisotropic_scale_vase(),
     _twist_oscillation_vase(),

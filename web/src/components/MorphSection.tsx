@@ -498,6 +498,32 @@ export default function MorphSection({ morphShape, selected, onSelectChange, onC
         )}
       </div>
 
+      {/* --- morph blend mode --- */}
+      <div className="wobble-block">
+        <label className="field">
+          <span className="field-label">Blend mode</span>
+          <select
+            value={morphShape.blendMode ?? "radius"}
+            onChange={(e) => onChange({ ...morphShape, blendMode: e.target.value as "radius" | "cartesian" | "superellipse" })}
+          >
+            <option value="radius">Radius (linear blend)</option>
+            <option value="cartesian">Cartesian (pointwise, no alignment)</option>
+            <option value="superellipse">Superellipse (metaball bulge)</option>
+          </select>
+        </label>
+        {(morphShape.blendMode ?? "radius") === "superellipse" && (
+          <div className="field-row">
+            <NumberField label="Exponent k" value={morphShape.blendExponent ?? 1.0} min={1} max={8} step={0.5} onChange={(v) => onChange({ ...morphShape, blendExponent: v })} />
+          </div>
+        )}
+        {(morphShape.blendMode ?? "radius") === "cartesian" && (
+          <p className="hint">Pointwise cartesian interpolation — no feature alignment, so the peaks sweep during the morph.</p>
+        )}
+        {(morphShape.blendMode ?? "radius") === "superellipse" && (
+          <p className="hint">r = ((1-t)*r1^k + t*r2^k)^(1/k) — higher k bulges the radius beyond both shapes (metaball look).</p>
+        )}
+      </div>
+
       {/* --- twist oscillation --- */}
       <div className="wobble-block">
         <label className="wobble-toggle">

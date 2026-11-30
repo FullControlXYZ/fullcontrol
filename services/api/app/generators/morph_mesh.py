@@ -146,6 +146,8 @@ def _project_to_design(project: Project) -> Mapping:
         "heightModulation": _height_modulation_to_dict(ms.height_modulation),
         "thetaWarp": _theta_warp_to_dict(ms.theta_warp),
         "twistOscillation": _twist_oscillation_to_dict(ms.twist_oscillation),
+        "blendMode": ms.blend_mode,
+        "blendExponent": ms.blend_exponent,
     }
 
 
@@ -268,7 +270,7 @@ def _check_radius_collapse(project: Project, ms) -> None:
         return radii[-1]
 
     start_angle_rad = math.radians(project.path.start_angle_deg)
-    track = KeyframeTrack(design["keyframes"])
+    track = KeyframeTrack(design["keyframes"], design.get("blendMode", "radius"), design.get("blendExponent", 1.0))
     min_radius = math.inf
     n_z_samples = 33
     n_theta_samples = 64

@@ -93,10 +93,16 @@ class KeyframeTrack:
     two radial function calls and a lerp.
     """
 
-    def __init__(self, keyframes: Sequence[Mapping]):
+    def __init__(self, keyframes: Sequence[Mapping], blend_mode: str = "radius", blend_exponent: float = 1.0):
         if len(keyframes) < 2:
             raise GeometryError("morph track needs at least 2 keyframes")
+        if blend_mode not in ("radius", "cartesian", "superellipse"):
+            raise GeometryError(f"unknown blend mode '{blend_mode}' (expected radius, cartesian, superellipse)")
+        if isinstance(blend_exponent, bool) or not isinstance(blend_exponent, (int, float)) or not 1.0 <= blend_exponent <= 8.0:
+            raise GeometryError(f"blend exponent must be in [1.0, 8.0], got {blend_exponent!r}")
         self.keyframes = list(keyframes)
+        self.blend_mode = blend_mode
+        self.blend_exponent = float(blend_exponent)
         self._segments = []
         for i in range(len(self.keyframes) - 1):
             kf_a = self.keyframes[i]
@@ -152,7 +158,29 @@ class KeyframeTrack:
                 r_b = seg["r_b"]
                 delta = seg["delta"]
 
-                def radial(phi, r_a=r_a, r_b=r_b, delta=delta, eased_t=eased_t):
+                blend_mode = self.blend_mode
+                blend_exponent = self.blend_exponent
+
+                def radial(phi, r_a=r_a, r_b=r_b, delta=delta, eased_t=eased_t, blend_mode=blend_mode, blend_exponent=blend_exponent):
+                    if blend_mode == "cartesian":
+                        # Pointwise interpolation in cartesian space (NO feature
+                        # alignment — the shapes morph in their natural phase, so
+                        # the peaks sweep during the morph), then the radius.
+                        ra = r_a(phi)
+                        rb = r_b(phi)
+                        ax = ra * math.cos(phi)
+                        ay = ra * math.sin(phi)
+                        bx = rb * math.cos(phi)
+                        by = rb * math.sin(phi)
+                        px = ax + (bx - ax) * eased_t
+                        py = ay + (by - ay) * eased_t
+                        return math.hypot(px, py)
+                    if blend_mode == "superellipse":
+                        # Weighted L-norm blend — metaball-like bulging between very different shapes.
+                        ra = r_a(phi)
+                        rb = r_b(phi - delta)
+                        return (ra ** blend_exponent * (1.0 - eased_t) + rb ** blend_exponent * eased_t) ** (1.0 / blend_exponent)
+                    # radius (default) — feature-aligned linear blend of radii
                     return r_a(phi) + (r_b(phi - delta) - r_a(phi)) * eased_t
 
                 rotation_deg = seg["rotation_a"] + (seg["rotation_b"] - seg["rotation_a"]) * eased_t
@@ -177,12 +205,12 @@ class KeyframeTrack:
         }
 
 
-def track_at(keyframes: Sequence[Mapping], u: float):
+def track_at(keyframes: Sequence[Mapping], u: float, blend_mode: str = "radius", blend_exponent: float = 1.0):
     """Radial function + rotationDeg + scaleX/scaleY of the interpolated section.
 
     Returns {radial_fn, rotation_deg, scale_x, scale_y, segment_index, eased_t}.
     """
-    return KeyframeTrack(keyframes).evaluate(u)
+    return KeyframeTrack(keyframes, blend_mode, blend_exponent).evaluate(u)
 
 
 def morph(points_a: Sequence[Point2], points_b: Sequence[Point2], t: float, easing: str = "smoothstep") -> List[Point2]:
@@ -199,7 +227,7 @@ def morph(points_a: Sequence[Point2], points_b: Sequence[Point2], t: float, easi
     return [(a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e) for a, b in zip(points_a, points_b)]
 
 
-def evaluate_track(keyframes: Sequence[Mapping], u: float, samples: int = 256) -> Dict:
+def evaluate_track(keyframes: Sequence[Mapping], u: float, samples: int = 256, blend_mode: str = "radius", blend_exponent: float = 1.0) -> Dict:
     """Sampled section at height u (star-shaped, equal-theta steps).
 
     Returns {section, segmentIndex, easedT, rotationDeg} where `section` is a
@@ -207,7 +235,7 @@ def evaluate_track(keyframes: Sequence[Mapping], u: float, samples: int = 256) -
     """
     if samples < 3:
         raise ValueError("evaluate_track: samples must be >= 3")
-    tracked = track_at(keyframes, u)
+    tracked = track_at(keyframes, u, blend_mode, blend_exponent)
     radial = tracked["radial_fn"]
     rotation_deg = tracked["rotation_deg"]
     scale_x = tracked["scale_x"]

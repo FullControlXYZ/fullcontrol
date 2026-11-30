@@ -1,6 +1,12 @@
 {
  "fixtures": [
   {
+   "id": "blend_mode_vase",
+   "description": "Superellipse blend (k=4): metaball-like bulging between circle and star",
+   "resolution": "full",
+   "kind": "pipeline"
+  },
+  {
    "id": "noise_wobble_vase",
    "description": "Noise-source wobble: seeded fbm displacement (radial + z)",
    "resolution": "full",

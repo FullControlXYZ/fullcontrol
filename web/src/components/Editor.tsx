@@ -16,6 +16,8 @@ const DEFAULT_MORPH_SHAPE: MorphShape = {
   heightModulation: null,
   thetaWarp: null,
   twistOscillation: null,
+  blendMode: "radius",
+  blendExponent: 1.0,
 };
 
 interface ProfileEditorProps {

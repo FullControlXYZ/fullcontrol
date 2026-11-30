@@ -111,9 +111,19 @@ interface Segment {
 export class KeyframeTrack {
   private keyframes: KeyframeRecord[];
   private segments: Segment[];
+  private blendMode: string;
+  private blendExponent: number;
 
-  constructor(keyframes: KeyframeRecord[]) {
+  constructor(keyframes: KeyframeRecord[], blendMode: string = "radius", blendExponent: number = 1.0) {
     if (keyframes.length < 2) throw new GeometryError("morph track needs at least 2 keyframes");
+    if (!["radius", "cartesian", "superellipse"].includes(blendMode)) {
+      throw new GeometryError(`unknown blend mode '${blendMode}' (expected radius, cartesian, superellipse)`);
+    }
+    if (typeof blendExponent !== "number" || !Number.isFinite(blendExponent) || blendExponent < 1.0 || blendExponent > 8.0) {
+      throw new GeometryError(`blend exponent must be in [1.0, 8.0], got ${blendExponent}`);
+    }
+    this.blendMode = blendMode;
+    this.blendExponent = blendExponent;
     this.keyframes = keyframes.slice();
     this.segments = [];
     for (let i = 0; i < this.keyframes.length - 1; i++) {
@@ -156,7 +166,30 @@ export class KeyframeTrack {
         const t = (clamped - seg.h0) / (seg.h1 - seg.h0);
         const easedT = easingFn(seg.easing)(t);
         const { rA, rB, delta } = seg;
-        const radialFn: Shape = (phi: number) => rA(phi) + (rB(phi - delta) - rA(phi)) * easedT;
+        const blendMode = this.blendMode;
+        const blendExponent = this.blendExponent;
+        const radialFn: Shape = (phi: number) => {
+          if (blendMode === "cartesian") {
+            // Pointwise interpolation in cartesian space (NO feature alignment).
+            const ra = rA(phi);
+            const rb = rB(phi);
+            const ax = ra * Math.cos(phi);
+            const ay = ra * Math.sin(phi);
+            const bx = rb * Math.cos(phi);
+            const by = rb * Math.sin(phi);
+            const px = ax + (bx - ax) * easedT;
+            const py = ay + (by - ay) * easedT;
+            return Math.hypot(px, py);
+          }
+          if (blendMode === "superellipse") {
+            // Weighted L-norm blend — metaball-like bulging.
+            const ra = rA(phi);
+            const rb = rB(phi - delta);
+            return (ra ** blendExponent * (1.0 - easedT) + rb ** blendExponent * easedT) ** (1.0 / blendExponent);
+          }
+          // radius (default) — feature-aligned linear blend of radii
+          return rA(phi) + (rB(phi - delta) - rA(phi)) * easedT;
+        };
         const rotationDeg = seg.rotationA + (seg.rotationB - seg.rotationA) * easedT;
         const scaleX = seg.scaleXA + (seg.scaleXB - seg.scaleXA) * easedT;
         const scaleY = seg.scaleYA + (seg.scaleYB - seg.scaleYA) * easedT;
@@ -172,8 +205,10 @@ export class KeyframeTrack {
 export function trackAt(
   keyframes: KeyframeRecord[],
   u: number,
+  blendMode: string = "radius",
+  blendExponent: number = 1.0,
 ): { radialFn: Shape; rotationDeg: number; scaleX: number; scaleY: number; segmentIndex: number; easedT: number } {
-  return new KeyframeTrack(keyframes).evaluate(u);
+  return new KeyframeTrack(keyframes, blendMode, blendExponent).evaluate(u);
 }
 
 /** Pointwise interpolation of two aligned, equal-length loops. */
@@ -197,9 +232,9 @@ export interface TrackResult {
 }
 
 /** Sampled section at height u (star-shaped, equal-theta steps). */
-export function evaluateTrack(keyframes: KeyframeRecord[], u: number, samples: number = 256): TrackResult {
+export function evaluateTrack(keyframes: KeyframeRecord[], u: number, samples: number = 256, blendMode: string = "radius", blendExponent: number = 1.0): TrackResult {
   if (samples < 3) throw new Error("evaluate_track: samples must be >= 3");
-  const { radialFn, rotationDeg, scaleX, scaleY, segmentIndex, easedT } = new KeyframeTrack(keyframes).evaluate(u);
+  const { radialFn, rotationDeg, scaleX, scaleY, segmentIndex, easedT } = new KeyframeTrack(keyframes, blendMode, blendExponent).evaluate(u);
   const section: Point2[] = [];
   for (let i = 0; i < samples; i++) {
     const theta = (2.0 * Math.PI * i) / samples;

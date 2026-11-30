@@ -132,6 +132,8 @@ export interface MorphShape {
   heightModulation: HeightModulation | null;
   thetaWarp: ThetaWarp | null;
   twistOscillation: TwistOscillation | null;
+  blendMode: "radius" | "cartesian" | "superellipse";
+  blendExponent: number;
 }
 
 export interface Project {

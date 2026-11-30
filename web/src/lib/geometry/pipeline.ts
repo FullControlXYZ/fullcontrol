@@ -69,6 +69,8 @@ export interface MorphDesign {
   heightModulation?: HeightModulationDesign | null;
   thetaWarp?: ThetaWarpDesign | null;
   twistOscillation?: TwistOscillationDesign | null;
+  blendMode?: "radius" | "cartesian" | "superellipse";
+  blendExponent?: number;
 }
 
 /** Draft-resolution cap on generated points (same cap as the Python core). */
@@ -153,6 +155,15 @@ function validateDesign(design: MorphDesign) {
     throw new GeometryError("design: keyframes must start at heightFraction 0.0 and end at 1.0");
   }
 
+  const blendMode = design.blendMode ?? "radius";
+  if (typeof blendMode !== "string" || !["radius", "cartesian", "superellipse"].includes(blendMode)) {
+    throw new GeometryError(`design: blendMode must be one of [radius, cartesian, superellipse], got ${String(blendMode)}`);
+  }
+  const blendExponent = requireFinite(design.blendExponent ?? 1.0, "blendExponent", "design");
+  if (blendExponent < 1.0 || blendExponent > 8.0) {
+    throw new GeometryError(`design: blendExponent must be in [1.0, 8.0], got ${blendExponent}`);
+  }
+
   const twistPerTurn = requireFinite(design.twistPerTurnDeg ?? 0.0, "twistPerTurnDeg", "design");
 
   const radialWobble = validateWobble(design.radialWobble, "radialWobble");
@@ -175,6 +186,8 @@ function validateDesign(design: MorphDesign) {
     heightModulation,
     thetaWarp,
     twistOscillation,
+    blendMode,
+    blendExponent,
   };
 }
 
@@ -326,7 +339,7 @@ export function generatePoints(design: MorphDesign, resolution: "full" | "draft"
   const nPoints = Math.ceil(d.totalTurns * segmentsPerTurn) + 1;
   const radiusAt = silhouetteRadiusFn(d.profile, d.heightMm);
   const startAngleRad = (d.startAngleDeg * Math.PI) / 180.0;
-  const track = new KeyframeTrack(d.keyframes);
+  const track = new KeyframeTrack(d.keyframes, d.blendMode, d.blendExponent);
   const heightModulationExpr = d.heightModulation !== null ? new Expr(d.heightModulation.expression) : null;
   const thetaWarpExpr = d.thetaWarp !== null ? new Expr(d.thetaWarp.expression) : null;
 
@@ -396,7 +409,7 @@ export function sectionPoints(design: MorphDesign, u: number, samples: number = 
   const radiusAt = silhouetteRadiusFn(d.profile, d.heightMm);
   const R = radiusAt(z);
 
-  const track = new KeyframeTrack(d.keyframes);
+  const track = new KeyframeTrack(d.keyframes, d.blendMode, d.blendExponent);
   const { radialFn, rotationDeg, scaleX, scaleY } = track.evaluate(clamped);
   const rotationTotalDeg = rotationDeg + continuousTwistDeg(d.twistPerTurnDeg, tTurn) + twistOscillationDeg(d.twistOscillation, clamped);
   const rotationTotalRad = (rotationTotalDeg * Math.PI) / 180.0;
