@@ -15,7 +15,12 @@ from app.geometry.pipeline import generate_points
 
 FIXTURE_DIR = Path(__file__).resolve().parents[1] / "fixtures" / "golden"
 
-FIXTURES = sorted(p for p in FIXTURE_DIR.glob("*.json") if p.stem != "MANIFEST")
+# Pipeline fixtures only — expression-engine fixtures (kind: "expression")
+# are replayed by tests/geometry/test_expr_golden.py instead.
+FIXTURES = sorted(
+    p for p in FIXTURE_DIR.glob("*.json")
+    if p.stem != "MANIFEST" and json.loads(p.read_text()).get("kind", "pipeline") == "pipeline"
+)
 FIXTURE_IDS = [p.stem for p in FIXTURES]
 
 

@@ -30,6 +30,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "services" / "api"))
 
 from app.geometry.pipeline import generate_points  # noqa: E402
+from app.geometry.expr import Expr  # noqa: E402
 
 FIXTURE_DIR = REPO_ROOT / "tests" / "fixtures" / "golden"
 
@@ -143,11 +144,60 @@ def _z_wobble():
     }
 
 
+EXPRESSION_SAMPLE_EXPRESSIONS = [
+    "2 + 0.5*sin(3*theta)",
+    "8 + 3*sin(3*theta) + 1.5*cos(7*theta)",
+    "u * 0.5 * sin(pi * u)",
+    "0.3*sin(theta + tau*t)",
+    "1.5*u*(u-1)",
+    "clamp(2 + 1.5*sin(3*theta), 0.5, 3.5)",
+    "hypot(2, 3*sin(theta))",
+    "min(max(0.2, sin(theta)*0.4 + 1.0), 1.4)",
+    "mod(theta, pi)",
+]
+
+
+def _expression_shape():
+    """Expression engine golden vector: several expressions over a theta/u/z grid.
+
+    Each sample is (source, theta, u, t, z, expected) — the same grid is
+    replayed by the TypeScript mirror (web/src/lib/geometry/expr.test.ts,
+    tolerance 1e-6) and by pytest (tests/geometry/test_expr_golden.py,
+    tolerance 1e-9).
+    """
+    samples = []
+    for source in EXPRESSION_SAMPLE_EXPRESSIONS:
+        expr = Expr(source)
+        for theta_i in range(24):
+            theta = 2.0 * math.pi * theta_i / 24
+            for u_i, u in enumerate((0.0, 0.5, 1.0)):
+                for z_i, z in enumerate((0.0, 12.0)):
+                    t = 2.0 * u  # turn coordinate, so theta+t vary together
+                    env = {"theta": theta, "u": u, "t": t, "z": z}
+                    samples.append({
+                        "source": source,
+                        "theta": theta,
+                        "u": u,
+                        "t": t,
+                        "z": z,
+                        "expected": expr.eval(env),
+                    })
+    return {
+        "id": "expression_shape",
+        "description": "Expression engine: several expressions sampled over a theta/u/t/z grid",
+        "kind": "expression",
+        "samples": samples,
+    }
+
+
 FIXTURES = [
     _circle_to_star(),
     _polygon_to_blob_twist(),
     _wobble_vase(),
     _z_wobble(),
+]
+EXPRESSION_FIXTURES = [
+    _expression_shape(),
 ]
 
 
@@ -174,10 +224,24 @@ def main() -> int:
         out.write_text(json.dumps(payload, indent=1) + "\n")
         print(f"wrote {out.relative_to(REPO_ROOT)} ({len(points)} points)")
 
+    for fixture in EXPRESSION_FIXTURES:
+        payload = {
+            "id": fixture["id"],
+            "description": fixture["description"],
+            "kind": fixture["kind"],
+            "samples": fixture["samples"],
+        }
+        out = FIXTURE_DIR / f"{fixture['id']}.json"
+        out.write_text(json.dumps(payload, indent=1) + "\n")
+        print(f"wrote {out.relative_to(REPO_ROOT)} ({len(payload['samples'])} samples)")
+
     manifest = {
         "fixtures": [
-            {"id": f["id"], "description": f["description"], "resolution": f["resolution"]}
+            {"id": f["id"], "description": f["description"], "resolution": f.get("resolution"), "kind": f.get("kind", "pipeline")}
             for f in FIXTURES
+        ] + [
+            {"id": f["id"], "description": f["description"], "resolution": None, "kind": f["kind"]}
+            for f in EXPRESSION_FIXTURES
         ]
     }
     (FIXTURE_DIR / "MANIFEST.json").write_text(json.dumps(manifest, indent=1) + "\n")

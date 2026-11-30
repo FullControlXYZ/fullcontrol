@@ -31,7 +31,9 @@ interface Fixture {
 const fixtures: Fixture[] = readdirSync(FIXTURE_DIR)
   .filter((f) => f.endsWith(".json") && f !== "MANIFEST.json")
   .sort()
-  .map((f) => JSON.parse(readFileSync(path.join(FIXTURE_DIR, f), "utf8")) as Fixture);
+  .map((f) => JSON.parse(readFileSync(path.join(FIXTURE_DIR, f), "utf8")) as Fixture)
+  // Expression-engine fixtures (kind: "expression") are replayed by expr.test.ts.
+  .filter((f) => (f as unknown as { kind?: string }).kind === undefined || (f as unknown as { kind?: string }).kind === "pipeline");
 
 describe("golden vectors (TS mirror vs Python-generated fixtures)", () => {
   it("finds at least one fixture", () => {
