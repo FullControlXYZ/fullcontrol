@@ -143,6 +143,7 @@ def _project_to_design(project: Project) -> Mapping:
         "zWobble": _wobble_to_dict(ms.z_wobble),
         "heightModulation": _height_modulation_to_dict(ms.height_modulation),
         "thetaWarp": _theta_warp_to_dict(ms.theta_warp),
+        "twistOscillation": _twist_oscillation_to_dict(ms.twist_oscillation),
     }
 
 
@@ -186,6 +187,12 @@ def _wobble_to_dict(wobble) -> Mapping | None:
         "perTurnPhaseDeg": wobble.per_turn_phase_deg,
         "envelope": wobble.envelope,
     }
+
+
+def _twist_oscillation_to_dict(osc) -> Mapping | None:
+    if osc is None:
+        return None
+    return {"amplitudeDeg": osc.amplitude_deg, "cycles": osc.cycles, "phaseDeg": osc.phase_deg}
 
 
 def _theta_warp_to_dict(warp) -> Mapping | None:

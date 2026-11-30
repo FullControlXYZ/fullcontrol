@@ -310,7 +310,38 @@ def _theta_warp_vase():
     }
 
 
+def _twist_oscillation_vase():
+    return {
+        "id": "twist_oscillation_vase",
+        "description": "Twist oscillation: rotation oscillates along the height (star shape so the rotation is visible)",
+        "resolution": "full",
+        "design": {
+            "heightMm": 12.0,
+            "profile": [
+                {"heightFraction": 0.0, "radiusMm": 8.0},
+                {"heightFraction": 1.0, "radiusMm": 8.0},
+            ],
+            "risePerTurnMm": 1.5,
+            "startAngleDeg": 0.0,
+            "segmentsPerTurn": 48,
+            "keyframes": [
+                {"heightFraction": 0.0, "rotationDeg": 0.0, "easing": "linear",
+                 "shape": {"kind": "superformula", "m": 5, "a": 1, "b": 1, "n1": 1, "n2": 1, "n3": 1}},
+                {"heightFraction": 1.0, "rotationDeg": 0.0, "easing": "linear",
+                 "shape": {"kind": "superformula", "m": 5, "a": 1, "b": 1, "n1": 1, "n2": 1, "n3": 1}},
+            ],
+            "twistPerTurnDeg": 4.0,
+            "radialWobble": None,
+            "zWobble": None,
+            "heightModulation": None,
+            "thetaWarp": None,
+            "twistOscillation": {"amplitudeDeg": 30.0, "cycles": 2.0, "phaseDeg": 15.0},
+        },
+    }
+
+
 FIXTURES = [
+    _twist_oscillation_vase(),
     _theta_warp_vase(),
     _circle_to_star(),
     _polygon_to_blob_twist(),

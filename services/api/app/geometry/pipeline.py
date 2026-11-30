@@ -122,6 +122,7 @@ def _validate_design(design: Mapping) -> Dict:
     z_wobble = _validate_wobble(design.get("zWobble"), "zWobble")
     height_modulation = _validate_height_modulation(design.get("heightModulation"))
     theta_warp = _validate_theta_warp(design.get("thetaWarp"))
+    twist_oscillation = _validate_twist_oscillation(design.get("twistOscillation"))
 
     return {
         "heightMm": height,
@@ -136,6 +137,7 @@ def _validate_design(design: Mapping) -> Dict:
         "zWobble": z_wobble,
         "heightModulation": height_modulation,
         "thetaWarp": theta_warp,
+        "twistOscillation": twist_oscillation,
     }
 
 
@@ -180,6 +182,35 @@ def _validate_theta_warp(value):
     except GeometryError as exc:
         raise GeometryError(f"design: thetaWarp: {exc}") from exc
     return {"expression": expression}
+
+
+def _validate_twist_oscillation(value):
+    if value is None:
+        return None
+    if not isinstance(value, Mapping):
+        raise GeometryError("design: twistOscillation must be a mapping or null")
+    amplitude = value.get("amplitudeDeg", value.get("amplitude_deg"))
+    cycles = value.get("cycles")
+    phase = value.get("phaseDeg", value.get("phase_deg", 0.0))
+    for name, v in (("amplitudeDeg", amplitude), ("cycles", cycles), ("phaseDeg", phase)):
+        if isinstance(v, bool) or not isinstance(v, (int, float)):
+            raise GeometryError(f"design: twistOscillation.{name} must be a number, got {v!r}")
+    amplitude = float(amplitude)
+    cycles = float(cycles)
+    phase = float(phase)
+    if amplitude < 0.0 or amplitude > 360.0:
+        raise GeometryError(f"design: twistOscillation.amplitudeDeg must be in [0, 360], got {amplitude}")
+    if cycles < 0.0 or cycles > 20.0:
+        raise GeometryError(f"design: twistOscillation.cycles must be in [0, 20], got {cycles}")
+    if phase < -360.0 or phase > 360.0:
+        raise GeometryError(f"design: twistOscillation.phaseDeg must be in [-360, 360], got {phase}")
+    return {"amplitudeDeg": amplitude, "cycles": cycles, "phaseDeg": phase}
+
+
+def _twist_oscillation_deg(value, u: float) -> float:
+    if value is None:
+        return 0.0
+    return value["amplitudeDeg"] * math.sin(2.0 * math.pi * value["cycles"] * u + math.radians(value["phaseDeg"]))
 
 
 def _validate_height_modulation(value):
@@ -262,7 +293,7 @@ def generate_points(design: Mapping, resolution: str = "full") -> List[Point3]:
         theta = 2.0 * math.pi * t_turn + start_angle_rad
 
         radial_fn, rotation_deg, _, _ = track.evaluate(u)
-        rotation_total_deg = rotation_deg + continuous_twist_deg(d["twistPerTurnDeg"], t_turn)
+        rotation_total_deg = rotation_deg + continuous_twist_deg(d["twistPerTurnDeg"], t_turn) + _twist_oscillation_deg(d["twistOscillation"], u)
 
         warp = 0.0
         if theta_warp_expr is not None:
@@ -321,7 +352,7 @@ def section_points(design: Mapping, u: float, samples: int = 128) -> List[Point3
 
     track = KeyframeTrack(d["keyframes"])
     radial_fn, rotation_deg, _, _ = track.evaluate(u)
-    rotation_total_deg = rotation_deg + continuous_twist_deg(d["twistPerTurnDeg"], t_turn)
+    rotation_total_deg = rotation_deg + continuous_twist_deg(d["twistPerTurnDeg"], t_turn) + _twist_oscillation_deg(d["twistOscillation"], u)
     rotation_total_rad = math.radians(rotation_total_deg)
 
     height_modulation_expr = None

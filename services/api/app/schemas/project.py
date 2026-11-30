@@ -237,6 +237,19 @@ class ThetaWarp(CamelModel):
         return value
 
 
+class TwistOscillation(CamelModel):
+    """Twist oscillation: rotation oscillates along the height.
+
+    oscillation_deg(u) = amplitudeDeg * sin(2*pi*cycles*u + phaseDeg)
+    ADDED to the interpolated keyframe rotation and the continuous twist, so
+    the section twists/untwists along the height — an organic, non-rigid feel.
+    """
+
+    amplitude_deg: float = Field(ge=0.0, le=360.0)
+    cycles: float = Field(ge=0.0, le=20.0)
+    phase_deg: float = Field(default=0.0, ge=-360.0, le=360.0)
+
+
 class MorphShape(CamelModel):
     """Morph-mesh definition: keyframes, twist, radial/z wobble."""
 
@@ -246,6 +259,7 @@ class MorphShape(CamelModel):
     z_wobble: WobbleParams | None = None
     height_modulation: HeightModulation | None = None
     theta_warp: ThetaWarp | None = None
+    twist_oscillation: TwistOscillation | None = None
 
     @model_validator(mode="after")
     def validate_keyframe_track(self):

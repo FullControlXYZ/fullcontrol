@@ -41,6 +41,12 @@ export interface ThetaWarpDesign {
   expression: string;
 }
 
+export interface TwistOscillationDesign {
+  amplitudeDeg: number;
+  cycles: number;
+  phaseDeg: number;
+}
+
 export interface ProfilePointDesign {
   heightFraction: number;
   radiusMm: number;
@@ -58,6 +64,7 @@ export interface MorphDesign {
   zWobble?: WobbleDesign | null;
   heightModulation?: HeightModulationDesign | null;
   thetaWarp?: ThetaWarpDesign | null;
+  twistOscillation?: TwistOscillationDesign | null;
 }
 
 /** Draft-resolution cap on generated points (same cap as the Python core). */
@@ -146,6 +153,7 @@ function validateDesign(design: MorphDesign) {
   const zWobble = validateWobble(design.zWobble, "zWobble");
   const heightModulation = validateHeightModulation(design.heightModulation);
   const thetaWarp = validateThetaWarp(design.thetaWarp);
+  const twistOscillation = validateTwistOscillation(design.twistOscillation);
 
   return {
     heightMm: height,
@@ -160,6 +168,7 @@ function validateDesign(design: MorphDesign) {
     zWobble,
     heightModulation,
     thetaWarp,
+    twistOscillation,
   };
 }
 
@@ -179,6 +188,38 @@ function validateWobble(value: WobbleDesign | null | undefined, name: string): W
     throw new GeometryError(`design: ${name}.envelope must be one of [${VALID_ENVELOPES.join(", ")}], got ${String(envelope)}`);
   }
   return { amplitudeMm: amplitude, lobes, phaseDeg: phase, perTurnPhaseDeg: perTurn, envelope };
+}
+
+function validateTwistOscillation(value: TwistOscillationDesign | null | undefined): TwistOscillationDesign | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== "object") throw new GeometryError("design: twistOscillation must be a mapping or null");
+  const amplitude = value.amplitudeDeg;
+  const cycles = value.cycles;
+  const phase = value.phaseDeg ?? 0.0;
+  if (typeof amplitude !== "number" || !Number.isFinite(amplitude)) {
+    throw new GeometryError("design: twistOscillation.amplitudeDeg must be a finite number");
+  }
+  if (typeof cycles !== "number" || !Number.isFinite(cycles)) {
+    throw new GeometryError("design: twistOscillation.cycles must be a finite number");
+  }
+  if (typeof phase !== "number" || !Number.isFinite(phase)) {
+    throw new GeometryError("design: twistOscillation.phaseDeg must be a finite number");
+  }
+  if (amplitude < 0.0 || amplitude > 360.0) {
+    throw new GeometryError(`design: twistOscillation.amplitudeDeg must be in [0, 360], got ${amplitude}`);
+  }
+  if (cycles < 0.0 || cycles > 20.0) {
+    throw new GeometryError(`design: twistOscillation.cycles must be in [0, 20], got ${cycles}`);
+  }
+  if (phase < -360.0 || phase > 360.0) {
+    throw new GeometryError(`design: twistOscillation.phaseDeg must be in [-360, 360], got ${phase}`);
+  }
+  return { amplitudeDeg: amplitude, cycles, phaseDeg: phase };
+}
+
+function twistOscillationDeg(value: TwistOscillationDesign | null, u: number): number {
+  if (value === null) return 0.0;
+  return value.amplitudeDeg * Math.sin(2.0 * Math.PI * value.cycles * u + (value.phaseDeg * Math.PI) / 180.0);
 }
 
 function validateThetaWarp(value: ThetaWarpDesign | null | undefined): ThetaWarpDesign | null {
@@ -262,7 +303,7 @@ export function generatePoints(design: MorphDesign, resolution: "full" | "draft"
     const theta = 2.0 * Math.PI * tTurn + startAngleRad;
 
     const { radialFn, rotationDeg } = track.evaluate(u);
-    const rotationTotalDeg = rotationDeg + continuousTwistDeg(d.twistPerTurnDeg, tTurn);
+    const rotationTotalDeg = rotationDeg + continuousTwistDeg(d.twistPerTurnDeg, tTurn) + twistOscillationDeg(d.twistOscillation, u);
 
     let warp = 0.0;
     if (thetaWarpExpr !== null) {
@@ -322,7 +363,7 @@ export function sectionPoints(design: MorphDesign, u: number, samples: number = 
 
   const track = new KeyframeTrack(d.keyframes);
   const { radialFn, rotationDeg } = track.evaluate(clamped);
-  const rotationTotalDeg = rotationDeg + continuousTwistDeg(d.twistPerTurnDeg, tTurn);
+  const rotationTotalDeg = rotationDeg + continuousTwistDeg(d.twistPerTurnDeg, tTurn) + twistOscillationDeg(d.twistOscillation, clamped);
   const rotationTotalRad = (rotationTotalDeg * Math.PI) / 180.0;
 
   const heightModulationExpr = d.heightModulation !== null ? new Expr(d.heightModulation.expression) : null;

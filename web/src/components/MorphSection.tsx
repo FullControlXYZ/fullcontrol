@@ -8,7 +8,7 @@
  */
 
 import { useMemo, useRef } from "react";
-import type { EasingName, ExpressionShape, FourierShape, FourierHarmonic, HeightModulation, MorphKeyframe, MorphShape, PolygonShape, ShapeBlock, SuperformulaShape, ThetaWarp, WobbleEnvelope, WobbleParams } from "../types";
+import type { EasingName, ExpressionShape, FourierShape, FourierHarmonic, HeightModulation, MorphKeyframe, MorphShape, PolygonShape, ShapeBlock, SuperformulaShape, ThetaWarp, TwistOscillation, WobbleEnvelope, WobbleParams } from "../types";
 import NumberField from "./NumberField";
 import ExpressionParamEditor from "./ExpressionParamEditor";
 
@@ -171,6 +171,18 @@ export default function MorphSection({ morphShape, selected, onSelectChange, onC
   const updateThetaWarp = (patch: Partial<ThetaWarp>) => {
     const current = morphShape.thetaWarp ?? { expression: "" };
     onChange({ ...morphShape, thetaWarp: { ...current, ...patch } });
+  };
+
+  const toggleTwistOscillation = (enabled: boolean) => {
+    onChange({
+      ...morphShape,
+      twistOscillation: enabled ? { amplitudeDeg: 20, cycles: 2, phaseDeg: 0 } : null,
+    });
+  };
+
+  const updateTwistOscillation = (patch: Partial<TwistOscillation>) => {
+    const current = morphShape.twistOscillation ?? { amplitudeDeg: 20, cycles: 2, phaseDeg: 0 };
+    onChange({ ...morphShape, twistOscillation: { ...current, ...patch } });
   };
 
   // --- timeline drag ---
@@ -430,6 +442,21 @@ export default function MorphSection({ morphShape, selected, onSelectChange, onC
               </select>
             </label>
           </>
+        )}
+      </div>
+
+      {/* --- twist oscillation --- */}
+      <div className="wobble-block">
+        <label className="wobble-toggle">
+          <input type="checkbox" checked={morphShape.twistOscillation !== null} onChange={(e) => toggleTwistOscillation(e.target.checked)} />
+          <span>Twist oscillation</span>
+        </label>
+        {morphShape.twistOscillation && (
+          <div className="field-row">
+            <NumberField label="Amplitude" value={morphShape.twistOscillation.amplitudeDeg} min={0} max={360} step={1} unit="°" onChange={(v) => updateTwistOscillation({ amplitudeDeg: v })} />
+            <NumberField label="Cycles" value={morphShape.twistOscillation.cycles} min={0} max={20} step={0.5} onChange={(v) => updateTwistOscillation({ cycles: v })} />
+            <NumberField label="Phase" value={morphShape.twistOscillation.phaseDeg} min={-360} max={360} step={1} unit="°" onChange={(v) => updateTwistOscillation({ phaseDeg: v })} />
+          </div>
         )}
       </div>
 

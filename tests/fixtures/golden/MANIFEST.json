@@ -1,6 +1,12 @@
 {
  "fixtures": [
   {
+   "id": "twist_oscillation_vase",
+   "description": "Twist oscillation: rotation oscillates along the height (star shape so the rotation is visible)",
+   "resolution": "full",
+   "kind": "pipeline"
+  },
+  {
    "id": "theta_warp_vase",
    "description": "Theta warp (angle distortion) shearing the nozzle around the section",
    "resolution": "full",

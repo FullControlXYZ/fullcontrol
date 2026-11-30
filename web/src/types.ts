@@ -107,6 +107,13 @@ export interface ThetaWarp {
   expression: string;
 }
 
+export interface TwistOscillation {
+  /** Rotation oscillates along the height: amplitudeDeg * sin(2*pi*cycles*u + phaseDeg). */
+  amplitudeDeg: number;
+  cycles: number;
+  phaseDeg: number;
+}
+
 export interface MorphShape {
   keyframes: MorphKeyframe[];
   twist: TwistParams;
@@ -114,6 +121,7 @@ export interface MorphShape {
   zWobble: WobbleParams | null;
   heightModulation: HeightModulation | null;
   thetaWarp: ThetaWarp | null;
+  twistOscillation: TwistOscillation | null;
 }
 
 export interface Project {
