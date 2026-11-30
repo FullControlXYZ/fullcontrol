@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 2,
+  "name": "Wobble Vase",
+  "generator": { "id": "morph-mesh", "version": 1 },
+  "shape": {
+    "heightMm": 48,
+    "profile": [
+      { "heightFraction": 0.0, "radiusMm": 32 },
+      { "heightFraction": 1.0, "radiusMm": 32 }
+    ]
+  },
+  "path": {
+    "risePerTurnMm": 0.75,
+    "startAngleDeg": 0,
+    "segmentsPerTurn": 72,
+    "segmentsPerRipple": 6
+  },
+  "extrusion": {
+    "widthMm": 0.45,
+    "heightMm": 0.2,
+    "filamentDiameterMm": 1.75,
+    "printSpeedMmS": 40,
+    "travelSpeedMmS": 120
+  },
+  "morphShape": {
+    "keyframes": [
+      {
+        "heightFraction": 0.0,
+        "rotationDeg": 0.0,
+        "easing": "linear",
+        "shape": { "kind": "superformula", "m": 4, "a": 1, "b": 1, "n1": 2, "n2": 2, "n3": 2 }
+      },
+      {
+        "heightFraction": 1.0,
+        "rotationDeg": 0.0,
+        "easing": "linear",
+        "shape": { "kind": "superformula", "m": 4, "a": 1, "b": 1, "n1": 2, "n2": 2, "n3": 2 }
+      }
+    ],
+    "twist": { "perTurnDeg": 4.0 },
+    "radialWobble": { "amplitudeMm": 0.8, "lobes": 6, "phaseDeg": 15.0, "perTurnPhaseDeg": 12.0 },
+    "zWobble": null
+  },
+  "printerProfileId": null,
+  "notes": "Circle with sinusoidal radial wobble and per-turn phase drift. Print settings are illustrative, not validated — test print first."
+}

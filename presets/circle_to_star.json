@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 2,
+  "name": "Circle to Star",
+  "generator": { "id": "morph-mesh", "version": 1 },
+  "shape": {
+    "heightMm": 36,
+    "profile": [
+      { "heightFraction": 0.0, "radiusMm": 45 },
+      { "heightFraction": 1.0, "radiusMm": 45 }
+    ]
+  },
+  "path": {
+    "risePerTurnMm": 1.5,
+    "startAngleDeg": 0,
+    "segmentsPerTurn": 96,
+    "segmentsPerRipple": 6
+  },
+  "extrusion": {
+    "widthMm": 0.45,
+    "heightMm": 0.2,
+    "filamentDiameterMm": 1.75,
+    "printSpeedMmS": 40,
+    "travelSpeedMmS": 120
+  },
+  "morphShape": {
+    "keyframes": [
+      {
+        "heightFraction": 0.0,
+        "rotationDeg": 0.0,
+        "easing": "smoothstep",
+        "shape": { "kind": "superformula", "m": 4, "a": 1, "b": 1, "n1": 2, "n2": 2, "n3": 2 }
+      },
+      {
+        "heightFraction": 1.0,
+        "rotationDeg": 30.0,
+        "easing": "smoothstep",
+        "shape": { "kind": "superformula", "m": 5, "a": 1, "b": 1, "n1": 1, "n2": 1, "n3": 1 }
+      }
+    ],
+    "twist": { "perTurnDeg": 6.0 },
+    "radialWobble": null,
+    "zWobble": null
+  },
+  "printerProfileId": null,
+  "notes": "Morphs a circle into a five-lobed star with continuous twist. Print settings are illustrative, not validated — test print first."
+}

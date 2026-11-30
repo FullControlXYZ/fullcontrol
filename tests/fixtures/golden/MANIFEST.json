@@ -1,0 +1,82 @@
+{
+ "fixtures": [
+  {
+   "id": "blend_mode_vase",
+   "description": "Superellipse blend (k=4): metaball-like bulging between circle and star",
+   "resolution": "full",
+   "kind": "pipeline"
+  },
+  {
+   "id": "noise_wobble_vase",
+   "description": "Noise-source wobble: seeded fbm displacement (radial + z)",
+   "resolution": "full",
+   "kind": "pipeline"
+  },
+  {
+   "id": "anisotropic_scale_vase",
+   "description": "Anisotropic scale: circle morphs into an ellipse (scaleX 1.5, scaleY 0.6)",
+   "resolution": "full",
+   "kind": "pipeline"
+  },
+  {
+   "id": "twist_oscillation_vase",
+   "description": "Twist oscillation: rotation oscillates along the height (star shape so the rotation is visible)",
+   "resolution": "full",
+   "kind": "pipeline"
+  },
+  {
+   "id": "theta_warp_vase",
+   "description": "Theta warp (angle distortion) shearing the nozzle around the section",
+   "resolution": "full",
+   "kind": "pipeline"
+  },
+  {
+   "id": "circle_to_star",
+   "description": "Circle (superformula m=4) morphs to a five-lobed star (m=5) with continuous twist",
+   "resolution": "full",
+   "kind": "pipeline"
+  },
+  {
+   "id": "polygon_to_blob_twist",
+   "description": "Rounded polygon morphs to a fourier blob with continuous twist",
+   "resolution": "full",
+   "kind": "pipeline"
+  },
+  {
+   "id": "wobble_vase",
+   "description": "Circle with radial wobble and per-turn phase drift",
+   "resolution": "full",
+   "kind": "pipeline"
+  },
+  {
+   "id": "z_wobble",
+   "description": "Z wobble: z oscillates within the turn (non-monotonic z, amber-warned)",
+   "resolution": "full",
+   "kind": "pipeline"
+  },
+  {
+   "id": "expression_vase",
+   "description": "Expression shape (safe typed math, no eval) morphs to a scalloped star with continuous twist",
+   "resolution": "full",
+   "kind": "pipeline"
+  },
+  {
+   "id": "height_modulation_vase",
+   "description": "Height modulation (expression-based dz) added to the base z, with a bell-envelope radial wobble",
+   "resolution": "full",
+   "kind": "pipeline"
+  },
+  {
+   "id": "expression_shape",
+   "description": "Expression engine: several expressions sampled over a theta/u/t/z grid",
+   "resolution": null,
+   "kind": "expression"
+  },
+  {
+   "id": "height_modulation",
+   "description": "Height modulation: dz expressions sampled over a theta/u/t/z grid",
+   "resolution": null,
+   "kind": "expression"
+  }
+ ]
+}
