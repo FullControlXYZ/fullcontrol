@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 2,
+  "name": "Expression Star Vase",
+  "generator": { "id": "morph-mesh", "version": 1 },
+  "shape": {
+    "heightMm": 42,
+    "profile": [
+      { "heightFraction": 0.0, "radiusMm": 30 },
+      { "heightFraction": 1.0, "radiusMm": 30 }
+    ]
+  },
+  "path": {
+    "risePerTurnMm": 1.0,
+    "startAngleDeg": 0,
+    "segmentsPerTurn": 96,
+    "segmentsPerRipple": 6
+  },
+  "extrusion": {
+    "widthMm": 0.45,
+    "heightMm": 0.2,
+    "filamentDiameterMm": 1.75,
+    "printSpeedMmS": 40,
+    "travelSpeedMmS": 120
+  },
+  "morphShape": {
+    "keyframes": [
+      {
+        "heightFraction": 0.0,
+        "rotationDeg": 0.0,
+        "easing": "smoothstep",
+        "shape": { "kind": "expression", "expression": "2 + 0.6*sin(3*theta)" }
+      },
+      {
+        "heightFraction": 1.0,
+        "rotationDeg": 0.0,
+        "easing": "smoothstep",
+        "shape": { "kind": "expression", "expression": "2 + 1.1*sin(5*theta) + 0.35*cos(7*theta)" }
+      }
+    ],
+    "twist": { "perTurnDeg": 8.0 },
+    "radialWobble": null,
+    "zWobble": null
+  },
+  "printerProfileId": null,
+  "notes": "Expression shape: a three-lobed blob morphs to a five-lobed scalloped star — typed in the expression editor, never eval'd. Print settings are illustrative, not validated — test print first."
+}

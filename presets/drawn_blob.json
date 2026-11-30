@@ -1,0 +1,102 @@
+{
+  "schemaVersion": 2,
+  "name": "Drawn Blob",
+  "generator": {
+    "id": "morph-mesh",
+    "version": 1
+  },
+  "shape": {
+    "heightMm": 46,
+    "profile": [
+      {
+        "heightFraction": 0.0,
+        "radiusMm": 30
+      },
+      {
+        "heightFraction": 1.0,
+        "radiusMm": 30
+      }
+    ]
+  },
+  "path": {
+    "risePerTurnMm": 1.25,
+    "startAngleDeg": 0,
+    "segmentsPerTurn": 72,
+    "segmentsPerRipple": 6
+  },
+  "extrusion": {
+    "widthMm": 0.45,
+    "heightMm": 0.2,
+    "filamentDiameterMm": 1.75,
+    "printSpeedMmS": 40,
+    "travelSpeedMmS": 120
+  },
+  "morphShape": {
+    "keyframes": [
+      {
+        "heightFraction": 0.0,
+        "rotationDeg": 0.0,
+        "easing": "smoothstep",
+        "shape": {
+          "kind": "fourier",
+          "baseRadiusMm": 1.0,
+          "harmonics": [
+            {
+              "k": 3,
+              "amplitudeMm": 0.275,
+              "phaseDeg": 22.918
+            },
+            {
+              "k": 5,
+              "amplitudeMm": 0.175,
+              "phaseDeg": 68.755
+            },
+            {
+              "k": 8,
+              "amplitudeMm": 0.09,
+              "phaseDeg": -149.679
+            },
+            {
+              "k": 11,
+              "amplitudeMm": 0.06,
+              "phaseDeg": 40.107
+            }
+          ]
+        }
+      },
+      {
+        "heightFraction": 1.0,
+        "rotationDeg": 0.0,
+        "easing": "smoothstep",
+        "shape": {
+          "kind": "fourier",
+          "baseRadiusMm": 1.0,
+          "harmonics": [
+            {
+              "k": 3,
+              "amplitudeMm": 0.225,
+              "phaseDeg": 40.0
+            },
+            {
+              "k": 5,
+              "amplitudeMm": 0.14,
+              "phaseDeg": 90.0
+            },
+            {
+              "k": 7,
+              "amplitudeMm": 0.075,
+              "phaseDeg": -60.0
+            }
+          ]
+        }
+      }
+    ],
+    "twist": {
+      "perTurnDeg": 6.0
+    },
+    "radialWobble": null,
+    "zWobble": null
+  },
+  "printerProfileId": null,
+  "notes": "Drawn-blob shape: a hand-drawn polar curve fitted to parametric fourier harmonics (K=12, residual ~5e-16) \u2014 the same least-squares fit the section canvas draw mode applies. Print settings are illustrative, not validated \u2014 test print first."
+}

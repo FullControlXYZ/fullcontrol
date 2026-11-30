@@ -38,6 +38,30 @@ all of these things together (points and the extra things) are referred to as **
 FullControl allows designs to be created that control changes the ***state*** of ***things***, where ***things*** are anything with ***state*** - this initial release of FullControl is focused on the ***thing*** being an extrusion 3D printer that is instructed by gcode. however, ***things*** really could be anything (laser cutters, assembly lines, non-physical things like a 3D visualization, etc.)
 
 
+## Mesh Studio web UI (this fork)
+
+This fork adds **Mesh Studio**, a browser app for building and printing
+parametric continuous-mesh toolpaths on top of FullControl: a project editor,
+3D toolpath viewport, stats, diagnostics, and printer-aware G-code export.
+
+Run it locally:
+
+```bash
+# Terminal 1 — API (port 8100)
+uv venv .venv
+uv pip install --python .venv/bin/python -e services/api
+cd services/api && ../../.venv/bin/uvicorn app.main:app --port 8100
+```
+
+```bash
+# Terminal 2 — web UI (port 5173, proxies /api to 8100)
+cd web && npm install && npm run dev
+```
+
+Open http://localhost:5173. See [web/README.md](web/README.md) for the UI
+guide, the Bambu Lab P2S export profile, recommended starting settings, and
+troubleshooting.
+
 ## FullControl history
 
 "FullControl gcode designer" (2020) ([website](http://www.fullcontrolgcode.com), [github](https://github.com/AndyGlx/FullControl-GCode-Designer), [journal paper](https://www.researchgate.net/publication/352732664))
@@ -94,6 +118,10 @@ the FullControl repository is organized as follows:
 * `models`: example models that use FullControl. For more details, check the readme [here](https://github.com/FullControlXYZ/fullcontrol/tree/master/models/README.md)
 * `lab`: the FullControl lab python package for experimental features. For more details, check the readme [here](https://github.com/FullControlXYZ/fullcontrol/tree/master/lab/README.md)
 * `bin`: scripts for FullControl development activities
+* `web`: the Mesh Studio browser app (React + Vite). See [web/README.md](web/README.md)
+* `services/api`: the Mesh Studio FastAPI backend (generators, validation, printer jobs)
+* `presets`: example Mesh Studio project documents (schema v2)
+* `docs`: architecture notes and the Bambu Lab P2S compatibility record
 
 ## workflow for new content
 

@@ -14,8 +14,8 @@ dist/
 downloads/
 eggs/
 .eggs/
-lib/
-lib64/
+/lib/
+/lib64/
 parts/
 sdist/
 var/
@@ -146,3 +146,7 @@ CLAUDE.md
 
 # Temporary files
 tmp/
+
+# Frontend (web/)
+node_modules/
+.pnpm-store/
